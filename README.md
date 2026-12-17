@@ -1,12 +1,27 @@
-# Körün
+<a id="top"></a>
 
-**Gestionnaire de fichiers double panneau pour Linux et Windows — avec aperçus intégrés.**
+<p align="center">
+  <img src="assets/icon.png" alt="Logo Körün" width="160" />
+</p>
 
-![Flutter](https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter)
-![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2F6F8F)
-![License](https://img.shields.io/badge/license-MIT-2DD4BF)
+<h1 align="center">Körün</h1>
 
-**Langues du README :** [🇬🇧 English](#english) · [🇫🇷 Français](#francais) · [🇹🇷 Türkçe](#turkce)
+<p align="center">
+  <strong>Gestionnaire de fichiers double panneau pour Linux et Windows — avec aperçus intégrés.</strong>
+</p>
+
+<p align="center">
+  <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter" alt="Flutter" /></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2F6F8F" alt="Linux et Windows" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2DD4BF" alt="Licence MIT" /></a>
+</p>
+
+<p align="center">
+  <strong>Langues du README :</strong>
+  <a href="#english">🇬🇧 English</a> ·
+  <a href="#francais">🇫🇷 Français</a> ·
+  <a href="#turkce">🇹🇷 Türkçe</a>
+</p>
 
 ---
 
@@ -248,6 +263,8 @@ flutter build windows --release
 - Körün is distributed under the **MIT License**; see [`LICENSE`](LICENSE).
   Third-party licenses are listed in the app under **Settings → Licenses and
   legal information**. The software is provided as is, without warranty.
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>
 
 ---
 
@@ -498,6 +515,8 @@ flutter build windows --release
   **Paramètres → Licences et informations légales**. Le logiciel est fourni
   tel quel, sans garantie.
 
+<p align="center"><a href="#top">⬆ Retour en haut</a></p>
+
 ---
 
 <a id="turkce"></a>
@@ -738,3 +757,5 @@ flutter build windows --release
 - Körün **MIT Lisansı** ile dağıtılır; bkz. [`LICENSE`](LICENSE). Üçüncü taraf
   lisansları uygulamada **Ayarlar → Lisanslar ve yasal bilgiler** bölümündedir.
   Yazılım olduğu gibi sunulur ve herhangi bir garanti verilmez.
+
+<p align="center"><a href="#top">⬆ Başa dön</a></p>
