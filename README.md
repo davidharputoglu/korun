@@ -184,9 +184,15 @@ sudo dnf upgrade korun                      # Fedora
 #### Releases and Windows
 
 The [GitHub Releases page](https://github.com/davidharputoglu/korun/releases)
-provides Linux x64 packages (`.deb`, `.rpm`, AppImage, portable `.tar.gz`) and
-Windows x64 packages (installer `.exe`, portable `.zip`). GitHub Actions builds
-and publishes them when a `v*` tag is pushed, and adds a `SHA256SUMS` file.
+provides Linux x64 packages and Windows x64 packages. GitHub Actions builds and
+publishes them when a `v*` tag is pushed, and adds `SHA256SUMS` and `install.sh`.
+
+- **Debian / Ubuntu and derivatives:** `korun_<version>_amd64.deb`.
+- **Fedora / RHEL and derivatives:** `korun-<version>-1.x86_64.rpm` (for
+example `korun-0.7.0-1.x86_64.rpm` in release v0.7.0).
+- **Other Linux distributions:** portable `korun-<version>-x86_64.AppImage` or
+`korun-linux-x64.tar.gz`, or compile from source.
+- **Windows:** `korun-windows-x64-setup.exe` or `korun-windows-x64-portable.zip`.
 
 #### Automatic updates in the app
 
@@ -218,14 +224,28 @@ branch.
 
 ### Build from source
 
-Requirements: Flutter 3.47.5 and the build tools for your platform. On
-Ubuntu 24.04, install:
+Requirements: Flutter 3.47.5 and the build tools for your platform.
+
+On Debian / Ubuntu and derivatives:
 
 ```sh
 sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
   imagemagick libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   libgstreamer-plugins-good1.0-dev gstreamer1.0-plugins-good
 ```
+
+On Fedora / RHEL and derivatives:
+
+```sh
+sudo dnf install -y clang cmake ninja-build pkgconf-pkg-config gtk3-devel \
+  ImageMagick gstreamer1-devel gstreamer1-plugins-base-devel \
+  gstreamer1-plugins-good
+```
+
+On other Linux distributions, install the equivalent packages: Clang, CMake,
+Ninja, pkg-config, GTK 3 development files, ImageMagick, and the GStreamer
+development files (base and good plugins). The AppImage does not need a build
+and works on any x86_64 Linux distribution.
 
 Then:
 
@@ -433,10 +453,16 @@ sudo dnf upgrade korun                      # Fedora
 #### Releases et Windows
 
 La [page des releases GitHub](https://github.com/davidharputoglu/korun/releases)
-contient les paquets Linux x64 (`.deb`, `.rpm`, AppImage, archive portable
-`.tar.gz`) et Windows x64 (installateur `.exe`, archive portable `.zip`).
-GitHub Actions construit et publie les paquets lorsqu’un tag `v*` est poussé,
-avec un fichier `SHA256SUMS`.
+contient les paquets Linux x64 et Windows x64. GitHub Actions construit et
+publie les paquets lorsqu’un tag `v*` est poussé, avec `SHA256SUMS` et
+`install.sh`.
+
+- **Debian / Ubuntu et dérivés :** `korun_<version>_amd64.deb`.
+- **Fedora / RHEL et dérivés :** `korun-<version>-1.x86_64.rpm` (par exemple
+`korun-0.7.0-1.x86_64.rpm` dans la release v0.7.0).
+- **Autres distributions Linux :** `korun-<version>-x86_64.AppImage` ou
+`korun-linux-x64.tar.gz`, ou compilation depuis les sources.
+- **Windows :** `korun-windows-x64-setup.exe` ou `korun-windows-x64-portable.zip`.
 
 #### Mise à jour automatique dans l’application
 
@@ -468,13 +494,27 @@ publie `korun.gpg`, le dépôt APT et le dépôt DNF dans la branche `gh-pages`.
 ### Compilation depuis les sources
 
 Prérequis : Flutter 3.47.5 et les outils de compilation de votre plateforme.
-Sous Ubuntu 24.04, installez :
+
+Sous Debian / Ubuntu et dérivés :
 
 ```sh
 sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
   imagemagick libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   libgstreamer-plugins-good1.0-dev gstreamer1.0-plugins-good
 ```
+
+Sous Fedora / RHEL et dérivés :
+
+```sh
+sudo dnf install -y clang cmake ninja-build pkgconf-pkg-config gtk3-devel \
+  ImageMagick gstreamer1-devel gstreamer1-plugins-base-devel \
+  gstreamer1-plugins-good
+```
+
+Sur les autres distributions Linux, installez les paquets équivalents : Clang,
+CMake, Ninja, pkg-config, les fichiers de développement GTK 3, ImageMagick et
+les fichiers de développement GStreamer (plugins de base et good). L’AppImage
+ne demande aucune compilation et fonctionne sur toute distribution Linux x86_64.
 
 Puis :
 
@@ -679,10 +719,16 @@ sudo dnf upgrade korun                      # Fedora
 #### Sürümler ve Windows
 
 [GitHub Releases sayfası](https://github.com/davidharputoglu/korun/releases)
-Linux x64 paketleri (`.deb`, `.rpm`, AppImage, `.tar.gz`) ve Windows x64
-paketleri (`.exe` kurulum dosyası, `.zip`) içerir. Bir `v*` etiketi
-gönderildiğinde GitHub Actions paketleri oluşturur, yayımlar ve `SHA256SUMS`
-dosyasını ekler.
+Linux x64 ve Windows x64 paketlerini içerir. Bir `v*` etiketi gönderildiğinde
+GitHub Actions paketleri oluşturur, yayımlar ve `SHA256SUMS` ile `install.sh`
+dosyalarını ekler.
+
+- **Debian / Ubuntu ve türevleri:** `korun_<version>_amd64.deb`.
+- **Fedora / RHEL ve türevleri:** `korun-<version>-1.x86_64.rpm` (örneğin
+v0.7.0 sürümünde `korun-0.7.0-1.x86_64.rpm`).
+- **Diğer Linux dağıtımları:** taşınabilir `korun-<version>-x86_64.AppImage`
+veya `korun-linux-x64.tar.gz` ya da kaynaktan derleme.
+- **Windows:** `korun-windows-x64-setup.exe` veya `korun-windows-x64-portable.zip`.
 
 #### Uygulamada otomatik güncelleme
 
@@ -712,14 +758,28 @@ APT deposu ve DNF deposu `gh-pages` dalına yayımlanır.
 
 ### Kaynaktan derleme
 
-Gereksinimler: Flutter 3.47.5 ve platformunuzun derleme araçları. Ubuntu
-24.04’te şunları kurun:
+Gereksinimler: Flutter 3.47.5 ve platformunuzun derleme araçları.
+
+Debian / Ubuntu ve türevlerinde:
 
 ```sh
 sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
   imagemagick libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   libgstreamer-plugins-good1.0-dev gstreamer1.0-plugins-good
 ```
+
+Fedora / RHEL ve türevlerinde:
+
+```sh
+sudo dnf install -y clang cmake ninja-build pkgconf-pkg-config gtk3-devel \
+  ImageMagick gstreamer1-devel gstreamer1-plugins-base-devel \
+  gstreamer1-plugins-good
+```
+
+Diğer Linux dağıtımlarında eşdeğer paketleri kurun: Clang, CMake, Ninja,
+pkg-config, GTK 3 geliştirme dosyaları, ImageMagick ve GStreamer geliştirme
+dosyaları (base ve good eklentileri). AppImage derleme gerektirmez ve tüm x86_64
+Linux dağıtımlarında çalışır.
 
 Ardından:
 
