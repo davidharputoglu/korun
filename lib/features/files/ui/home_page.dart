@@ -63,6 +63,7 @@ class _HomePageState extends State<HomePage> {
   String? _initialSelectPath;
   bool _sessionRestored = false;
   bool _sessionReady = false;
+  double? _dragSplit;
   late List<PaneController> _leftTabs;
   late List<PaneController> _rightTabs;
   int _leftTab = 0;
@@ -1217,8 +1218,7 @@ class _HomePageState extends State<HomePage> {
                   builder: (context, constraints) {
               final previewWidth =
                   constraints.maxWidth < 1100 ? 190.0 : 240.0;
-              final leftFiles = Expanded(
-                child: FilePane(
+              final leftFiles = FilePane(
                   controller: _left,
                   active: _activePane == 0,
                   locale: settings.locale,
@@ -1242,10 +1242,8 @@ class _HomePageState extends State<HomePage> {
                       settings.toggleFavorite(_left.currentPath),
                   onFavoriteSelected: (path) => _left.cd(path),
                   onDropFiles: _dropFiles,
-                ),
-              );
-              final rightFiles = Expanded(
-                child: FilePane(
+                );
+              final rightFiles = FilePane(
                   controller: _right,
                   active: _activePane == 1,
                   locale: settings.locale,
@@ -1269,21 +1267,12 @@ class _HomePageState extends State<HomePage> {
                       settings.toggleFavorite(_right.currentPath),
                   onFavoriteSelected: (path) => _right.cd(path),
                   onDropFiles: _dropFiles,
-                ),
-              );
-              if (settings.previewLayout == PreviewLayout.shared) {
-                return Row(
-                  children: [
-                    if (settings.showLeftPane) leftFiles,
-                    PreviewPanel(
-                      key: const ValueKey('shared-preview'),
-                      controller: _active,
-                      width: previewWidth,
-                    ),
-                    if (settings.showRightPane) rightFiles,
-                  ],
                 );
-              }
+              final sharedPreview = PreviewPanel(
+                key: const ValueKey('shared-preview'),
+                controller: _active,
+                width: previewWidth,
+              );
               final leftPreview = PreviewPanel(
                 key: const ValueKey('left-preview'),
                 controller: _left,
@@ -1294,22 +1283,152 @@ class _HomePageState extends State<HomePage> {
                 controller: _right,
                 width: previewWidth,
               );
-              return Row(
-                children: [
-                  if (settings.showLeftPane) ...[
-                    if (settings.leftPreviewPosition == PreviewPosition.left)
-                      leftPreview,
-                    leftFiles,
-                    if (settings.leftPreviewPosition == PreviewPosition.right)
-                      leftPreview,
-                  ],
-                  if (settings.showRightPane) ...[
+              final showLeft = settings.showLeftPane;
+              final showRight = settings.showRightPane;
+              final both = showLeft && showRight;
+              final shared = settings.previewLayout == PreviewLayout.shared;
+              if (!both) {
+                if (shared) {
+                  return Row(
+                    children: [
+                      if (showLeft) Expanded(child: leftFiles),
+                      sharedPreview,
+                      if (showRight) Expanded(child: rightFiles),
+                    ],
+                  );
+                }
+                if (showLeft) {
+                  return Row(
+                    children: [
+                      if (settings.leftPreviewPosition == PreviewPosition.left)
+                        leftPreview,
+                      Expanded(child: leftFiles),
+                      if (settings.leftPreviewPosition == PreviewPosition.right)
+                        leftPreview,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
                     if (settings.rightPreviewPosition == PreviewPosition.left)
                       rightPreview,
-                    rightFiles,
+                    Expanded(child: rightFiles),
                     if (settings.rightPreviewPosition == PreviewPosition.right)
                       rightPreview,
                   ],
+                );
+              }
+              const gap = 10.0;
+              final reserved = shared ? previewWidth + gap : gap;
+              final usable = constraints.maxWidth - reserved;
+              if (usable <= 0) {
+                return Row(
+                  children: [
+                    Expanded(child: leftFiles),
+                    Expanded(child: rightFiles),
+                  ],
+                );
+              }
+              double previewAllowance = 0;
+              if (!shared) {
+                final leftWidth = settings.leftPreviewPosition ==
+                        PreviewPosition.hidden
+                    ? 0.0
+                    : previewWidth;
+                final rightWidth = settings.rightPreviewPosition ==
+                        PreviewPosition.hidden
+                    ? 0.0
+                    : previewWidth;
+                previewAllowance = leftWidth > rightWidth ? leftWidth : rightWidth;
+              }
+              final desiredMin = previewAllowance + 110.0;
+              final half = usable / 2;
+              final minGroup = desiredMin < half ? desiredMin : half;
+              final minRatio = (minGroup / usable).clamp(0.15, 0.5).toDouble();
+              final maxRatio = 1 - minRatio;
+              final baseRatio = (_dragSplit ?? settings.paneSplitRatio)
+                  .clamp(minRatio, maxRatio)
+                  .toDouble();
+              final leftWidth = usable * baseRatio;
+              void updateDrag(DragUpdateDetails details) {
+                final current = _dragSplit ?? baseRatio;
+                final next = current + details.delta.dx / usable;
+                setState(() => _dragSplit =
+                    next.clamp(minRatio, maxRatio).toDouble());
+              }
+              void endDrag() {
+                final value = _dragSplit;
+                if (value != null) {
+                  context.read<SettingsController>().setPaneSplitRatio(value);
+                }
+                setState(() => _dragSplit = null);
+              }
+              final divider = MouseRegion(
+                cursor: SystemMouseCursors.resizeColumn,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragUpdate: updateDrag,
+                  onHorizontalDragEnd: (_) => endDrag(),
+                  onHorizontalDragCancel: endDrag,
+                  onDoubleTap: () {
+                    context.read<SettingsController>().setPaneSplitRatio(0.5);
+                    setState(() => _dragSplit = null);
+                  },
+                  child: SizedBox(
+                    width: gap,
+                    height: double.infinity,
+                    child: Center(
+                      child: Container(
+                        width: 3,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          color: scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              if (shared) {
+                return Row(
+                  children: [
+                    SizedBox(width: leftWidth, child: leftFiles),
+                    divider,
+                    sharedPreview,
+                    Expanded(child: rightFiles),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  SizedBox(
+                    width: leftWidth,
+                    child: Row(
+                      children: [
+                        if (settings.leftPreviewPosition == PreviewPosition.left)
+                          leftPreview,
+                        Expanded(child: leftFiles),
+                        if (settings.leftPreviewPosition ==
+                            PreviewPosition.right)
+                          leftPreview,
+                      ],
+                    ),
+                  ),
+                  divider,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (settings.rightPreviewPosition ==
+                            PreviewPosition.left)
+                          rightPreview,
+                        Expanded(child: rightFiles),
+                        if (settings.rightPreviewPosition ==
+                            PreviewPosition.right)
+                          rightPreview,
+                      ],
+                    ),
+                  ),
                 ],
               );
             },

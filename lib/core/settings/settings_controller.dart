@@ -55,6 +55,7 @@ class SettingsController extends ChangeNotifier {
   List<String> _favoritePaths = [];
   bool _showFirstUseGuide = true;
   bool _autoRefresh = true;
+  double _paneSplitRatio = 0.5;
   List<String> _recentPaths = [];
   Map<String, String> _shortcuts = {...defaultShortcuts};
   List<String> _sessionLeftTabs = [];
@@ -100,6 +101,7 @@ class SettingsController extends ChangeNotifier {
   bool get showFirstUseGuide => _showFirstUseGuide;
   bool get isLoaded => _isLoaded;
   bool get autoRefresh => _autoRefresh;
+  double get paneSplitRatio => _paneSplitRatio;
   List<String> get recentPaths => List.unmodifiable(_recentPaths);
   Map<String, String> get shortcuts => Map.unmodifiable(_shortcuts);
   List<String> get sessionLeftTabs => List.unmodifiable(_sessionLeftTabs);
@@ -157,6 +159,8 @@ class SettingsController extends ChangeNotifier {
     _favoritePaths = List<String>.from(p.getStringList('favoritePaths') ?? const []);
     _showFirstUseGuide = p.getBool('showFirstUseGuide') ?? true;
     _autoRefresh = p.getBool('autoRefresh') ?? true;
+    _paneSplitRatio =
+        (p.getDouble('paneSplitRatio') ?? 0.5).clamp(0.15, 0.85).toDouble();
     _recentPaths = List<String>.from(p.getStringList('recentPaths') ?? const []);
     final savedShortcuts = p.getString('shortcuts');
     if (savedShortcuts != null && savedShortcuts.isNotEmpty) {
@@ -290,6 +294,11 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _persist();
   }
+  Future<void> setPaneSplitRatio(double value) async {
+    _paneSplitRatio = value.clamp(0.15, 0.85).toDouble();
+    notifyListeners();
+    await _persist();
+  }
   Future<void> addRecent(String path) async {
     final clean = path.trim();
     if (clean.isEmpty) return;
@@ -371,6 +380,7 @@ class SettingsController extends ChangeNotifier {
     await p.setStringList('favoritePaths', _favoritePaths);
     await p.setBool('showFirstUseGuide', _showFirstUseGuide);
     await p.setBool('autoRefresh', _autoRefresh);
+    await p.setDouble('paneSplitRatio', _paneSplitRatio);
     await p.setStringList('recentPaths', _recentPaths);
     await p.setString('shortcuts', jsonEncode(_shortcuts));
     await p.setStringList('session.leftTabs', _sessionLeftTabs);
