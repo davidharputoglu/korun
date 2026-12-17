@@ -147,6 +147,10 @@ class _FilePaneState extends State<FilePane> {
         if (!entry.isDir && (Platform.isWindows || Platform.isLinux))
           PopupMenuItem(
               value: 'open_with', child: Text(tr(context, 'open_with'))),
+        PopupMenuItem(
+          value: 'images',
+          child: Text(tr(context, 'tools_images')),
+        ),
         PopupMenuItem(value: 'copy', child: Text(tr(context, 'copy'))),
         PopupMenuItem(value: 'cut', child: Text(tr(context, 'cut'))),
         PopupMenuItem(value: 'paste', child: Text(tr(context, 'paste'))),

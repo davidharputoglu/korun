@@ -32,6 +32,7 @@ import 'duplicates_dialog.dart';
 import 'file_dialogs.dart';
 import 'file_search_dialog.dart';
 import 'hash_dialog.dart';
+import 'image_tools_dialog.dart';
 import 'network_dialog.dart';
 import 'operation_dialog.dart';
 import 'properties_dialog.dart';
@@ -232,6 +233,42 @@ class _HomePageState extends State<HomePage> {
       builder: (_) => DuplicatesDialog(folderPath: pane.currentPath),
     );
     if (mounted) await _reloadBoth();
+  }
+
+  Future<void> _openImageTools({
+    String? folderPath,
+    List<String>? selectedPaths,
+  }) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => ImageToolsDialog(
+        folderPath: folderPath ?? _active.currentPath,
+        selectedPaths: selectedPaths ??
+            _active.selectedEntries
+                .where((entry) => !entry.isDir)
+                .map((entry) => entry.path)
+                .toList(),
+      ),
+    );
+    if (changed == true && mounted) await _reloadBoth();
+  }
+
+  Future<void> _openImageToolsForEntry(
+    PaneController pane,
+    FileEntry entry,
+  ) async {
+    if (entry.isDir) {
+      await _openImageTools(folderPath: entry.path);
+      return;
+    }
+    final selected = pane.selectedEntries
+        .where((item) => !item.isDir)
+        .map((item) => item.path)
+        .toList();
+    await _openImageTools(
+      folderPath: pane.currentPath,
+      selectedPaths: selected.contains(entry.path) ? selected : [entry.path],
+    );
   }
 
   Future<void> _openCompare() async {
@@ -928,6 +965,8 @@ class _HomePageState extends State<HomePage> {
         _openTextEditor(entry);
       case 'find_duplicates':
         _openDuplicateFinder(pane);
+      case 'images':
+        _openImageToolsForEntry(pane, entry);
       case 'copy_other':
         _clipPaths = pane.selectedEntries.map((e) => e.path).toList();
         _isCut = false;
@@ -1139,6 +1178,8 @@ class _HomePageState extends State<HomePage> {
                           tr(context, 'tools_select_file'),
                         );
                       }
+                    case 'images':
+                      _openImageTools();
                     case 'shortcuts':
                       showDialog<void>(
                         context: context,
@@ -1162,6 +1203,10 @@ class _HomePageState extends State<HomePage> {
                   PopupMenuItem(
                     value: 'hashes',
                     child: Text(tr(context, 'tools_hashes')),
+                  ),
+                  PopupMenuItem(
+                    value: 'images',
+                    child: Text(tr(context, 'tools_images')),
                   ),
                   PopupMenuItem(
                     value: 'shortcuts',

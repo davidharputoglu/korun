@@ -20,6 +20,7 @@ dependencies:
   audioplayers: ^6.0.0
   file_picker: ^8.0.0
   crypto: ^3.0.3
+  image: ^4.13.1
   win32: ^5.5.0
   ffi: ^2.1.0
   mime: ^1.0.5
