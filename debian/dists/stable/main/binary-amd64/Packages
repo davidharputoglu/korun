@@ -1,0 +1,18 @@
+Package: korun
+Architecture: amd64
+Version: 0.8.1
+Priority: optional
+Section: utils
+Maintainer: Körün contributors
+Installed-Size: 42998
+Depends: libc6, libgtk-3-0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-good
+Filename: pool/main/k/korun/korun_0.8.1_amd64.deb
+Size: 20415686
+MD5sum: c210ee27b8cf043805c7778183ae19f9
+SHA1: b7dc9c784aff27a19c93ce316ab76afe44ff8572
+SHA256: 306348bde77257c0b0b38084286f0ea29f2b7a8c9898d434e091489f79069185
+SHA512: b3f1763c90b7bd9084077497565ced22b80d73ccd8fcb530bd24c3292de75210d57d4179edd6b600823ea05b2f1b8cf2b6d40f6fe90c2a563c84ee2920fb755b
+Homepage: https://github.com/davidharputoglu/korun
+Description: Gestionnaire de fichiers à double panneau avec aperçu intégré.
+License: MIT
+

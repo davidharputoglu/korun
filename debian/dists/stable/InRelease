@@ -1,0 +1,42 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Thu, 17 Dec 2026 23:06:11 +0000
+Label: Korun
+Origin: Korun
+Suite: stable
+MD5Sum:
+ b4752a95961832d221d3936506e7202e              134 Release
+ a2d9be15a12369edd09fe9a9ec8b1167              752 main/binary-amd64/Packages
+ 1aec0bbcb084ad930157ad02abc2035c              548 main/binary-amd64/Packages.gz
+SHA1:
+ 93602c1a474cb8461cc14999a054fa8b5de8e733              134 Release
+ f7083b2f41127436c68e2d107bc6ebc89f4f6d9d              752 main/binary-amd64/Packages
+ b2f2e41b826dffd8ca4481aa115175fbc61886c1              548 main/binary-amd64/Packages.gz
+SHA256:
+ ae130fff41cd194deda80d886911c6170d21361f77e331e251c962dcf24bc9d5              134 Release
+ 759eef28dcf4e59970947078bb978c633591919c115e12d047abdb35da0ec6e2              752 main/binary-amd64/Packages
+ 8e61d926c1c85164c9ecc0da6d9b233828238592905ad5c1cced5431ba21502a              548 main/binary-amd64/Packages.gz
+SHA512:
+ 9df1ac602318de2eedb902b5c18a03edb2934079cda1203bf7b96d1c649907c873801e8eaa44e3b57ea943b0d2abec68142a777b988ae69f6adadf531d544a88              134 Release
+ 6987d7d0b11f5e65444630fe5d22c092dba90dfa7097ff797389f132c44c73b4ef6f13a5e30a8e3a718bd44c3e811a21f66083e38e27648e737cbccbf7efc156              752 main/binary-amd64/Packages
+ 3c2bab2c891a16a76299bd9c6b2c325ac55706869dd408bae2fc39a7bd0cd26cc1a4b5b4d94ffd6a9ce80362e1fbc2ca19c863d26378827162d78b53cff06d6d              548 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEE5aRhM7fMcH7aWYPgBOKmpFHzRy4FAmskauMACgkQBOKmpFHz
+Ry6uXg//SJif7tCw3xQd8EdIsBjFmYNRWazbrd5ePuVzIB9/eNs1UxTTuoDL8ZHz
+iEt1VWDXezuc8rnfBIP3OJBGA2eKMLV/o56JnEb8P5krBDZvpVvucX+Mib8ka4l4
+DFoz3kCmlB3Dsqfg4RF/HICmdscVN5HvXMACBO+e34JdXwwGC84FBpo3nYFZJK7x
+/4+QErRb+2uIXVAlpXKlUS6eQd5LzfJLb23yaSmzFJoYQE+GZ1ZNbnZIXWLrxEYB
+HQd1Bc1Arvjv7Zg7uvsvl3TMk70UPaaf39QAZyfwYXDJ+dnmGT7MxawccfERqlqZ
+Kvni6L2zJ5zvAp6u3IeV+DoUQuz0Yf/POJfsZ/NZiU+rSBC679iWAFnvABcIzk8O
+ztQSrNeDL/bCzFKLcxpNerxtHRkl8/RcjqPfDxFGBjwzv2hZT7B70mVg3uUOJe0l
+z8W7M4SaHiSUMW8mTiZiQ/z9+KbvZTmTwPTi+rn8tgnRSXiYaYSnu5/lhqLg1bQr
+MNZv1CkoEUY3jv/3TyCTcdQq5auIUb7TJ7xulvOBPAlL5kNSx2KArp2AQRzmApis
+Bn8Dl64ICOOV045soiN3ToTt4LN245aslUeaZFaCjDjR0wX8WXhSFiU2ntkc2R0z
+18PKiM4bD3a9Zhz6E3kyxjA5Z28QSJz3/ljZMmoCGGGYkp5L8y8=
+=kNv0
+-----END PGP SIGNATURE-----
