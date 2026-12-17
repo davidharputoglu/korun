@@ -22,10 +22,15 @@ import '../data/services/file_system_service.dart';
 import '../data/services/trash_service.dart';
 import '../state/pane_controller.dart';
 import 'batch_rename_dialog.dart';
+import 'connect_server_dialog.dart';
 import 'date_editor_dialog.dart';
 import 'file_dialogs.dart';
 import 'file_search_dialog.dart';
+import 'network_dialog.dart';
+import 'properties_dialog.dart';
+import 'samba_share_dialog.dart';
 import 'send_to_dialog.dart';
+import 'share_dialog.dart';
 import 'trash_dialog.dart';
 import 'widgets/file_pane.dart';
 
@@ -164,6 +169,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _shareItems(PaneController pane) async {
+    final paths = pane.selectedEntries.map((e) => e.path).toList();
+    if (paths.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ShareDialog(paths: paths),
+    );
+  }
+
   Future<void> _openTrash() async {
     final changed = await showDialog<bool>(
       context: context,
@@ -192,6 +206,43 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     await pane.cd(path);
+  }
+
+  Future<void> _openNetwork(PaneController pane) async {
+    final path = await showDialog<String>(
+      context: context,
+      builder: (_) => const NetworkDialog(),
+    );
+    if (path != null) await pane.cd(path);
+  }
+
+  Future<void> _connectServer(PaneController pane) async {
+    final path = await showDialog<String>(
+      context: context,
+      builder: (_) => const ConnectServerDialog(),
+    );
+    if (path != null) await pane.cd(path);
+  }
+
+  Future<void> _openSambaShare(String path) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SambaShareDialog(folderPath: path),
+    );
+  }
+
+  Future<void> _showPropertiesDialog(FileEntry entry) async {
+    final languageCode =
+        context.read<SettingsController>().locale.languageCode;
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => PropertiesDialog(
+        entry: entry,
+        fs: _fs,
+        languageCode: languageCode,
+      ),
+    );
+    if (changed == true) _reloadBoth();
   }
 
   Future<void> _searchFiles() async {
@@ -352,13 +403,22 @@ class _HomePageState extends State<HomePage> {
     final label = entries.length == 1
         ? entries.first.name
         : '${entries.length} éléments';
-    final ok = await confirmDelete(context, label, messageKey: 'confirm_trash_msg');
+    final useTrash = context.read<SettingsController>().useTrash;
+    final ok = await confirmDelete(
+      context,
+      label,
+      messageKey: useTrash ? 'confirm_trash_msg' : 'confirm_delete_msg',
+    );
     if (!ok) return;
     final failures = <String>[];
     var deleted = 0;
     for (final e in entries) {
       try {
-        await _trash.moveToTrash(e.path);
+        if (useTrash) {
+          await _trash.moveToTrash(e.path);
+        } else {
+          await _fs.deleteEntity(e.path);
+        }
         deleted++;
       } catch (error) {
         failures.add('${e.name}: $error');
@@ -539,6 +599,10 @@ class _HomePageState extends State<HomePage> {
         _paste(pane);
       case 'send_to':
         _sendTo(pane, other);
+      case 'share':
+        _shareItems(pane);
+      case 'samba_share':
+        _openSambaShare(entry.path);
       case 'rename':
         _rename(pane, entry);
       case 'batch_rename':
@@ -548,7 +612,7 @@ class _HomePageState extends State<HomePage> {
       case 'newfolder':
         _newFolder(pane);
       case 'props':
-        showProperties(context, entry);
+        _showPropertiesDialog(entry);
       case 'copy_other':
         _clipPaths = pane.selectedEntries.map((e) => e.path).toList();
         _isCut = false;
@@ -765,6 +829,9 @@ class _HomePageState extends State<HomePage> {
                   onAction: (a, e) => _onAction(0, a, e),
                   onNewFolder: () => _newFolder(_left),
                   onQuickFolder: (folder) => _goQuickFolder(_left, folder),
+                  onNetwork: () => _openNetwork(_left),
+                  onConnectServer: () => _connectServer(_left),
+                  onSambaShare: _openSambaShare,
                   tabs: _leftTabs,
                   activeTab: _leftTab,
                   onTabSelected: (i) => _selectTab(0, i),
@@ -788,6 +855,9 @@ class _HomePageState extends State<HomePage> {
                   onAction: (a, e) => _onAction(1, a, e),
                   onNewFolder: () => _newFolder(_right),
                   onQuickFolder: (folder) => _goQuickFolder(_right, folder),
+                  onNetwork: () => _openNetwork(_right),
+                  onConnectServer: () => _connectServer(_right),
+                  onSambaShare: _openSambaShare,
                   tabs: _rightTabs,
                   activeTab: _rightTab,
                   onTabSelected: (i) => _selectTab(1, i),

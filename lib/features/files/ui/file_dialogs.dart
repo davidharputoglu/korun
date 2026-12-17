@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/i18n/l10n.dart';
-import '../../../core/utils/file_utils.dart';
-import '../data/models/file_entry.dart';
 import '../data/services/file_system_service.dart';
 
 class ArchiveCreationRequest {
@@ -319,30 +317,3 @@ Future<bool> confirmDelete(
   return r ?? false;
 }
 
-Future<void> showProperties(BuildContext context, FileEntry e) => showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr(context, 'properties')),
-        content: SizedBox(
-          width: 400,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SelectableText('${tr(context, 'name')} ${e.name}'),
-              SelectableText('${tr(context, 'path')} ${e.path}'),
-              if (!e.isDir)
-                SelectableText(
-                    '${tr(context, 'size')} ${formatSize(e.size, Localizations.localeOf(context))}'),
-              SelectableText('${tr(context, 'modified')} ${formatDate(e.modified)}'),
-              SelectableText('${tr(context, 'accessed')} ${formatDate(e.accessed)}'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(tr(context, 'cancel'))),
-        ],
-      ),
-    );

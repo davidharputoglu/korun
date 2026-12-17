@@ -229,6 +229,78 @@ class FileSystemService {
     );
   }
 
+  Future<int> permissionBits(String path) async {
+    if (Platform.isWindows) return 0;
+    final stat = await FileStat.stat(path);
+    return stat.mode & 0x1FF;
+  }
+
+  Future<void> setPermissionBits(String path, int bits) async {
+    if (Platform.isWindows) return;
+    final stat = await FileStat.stat(path);
+    final special = stat.mode & 0xE00;
+    final mode = (special | (bits & 0x1FF)).toRadixString(8);
+    final result = await Process.run('chmod', [mode, path]);
+    if (result.exitCode != 0) {
+      final message = '${result.stderr}'.trim();
+      throw FileSystemException(
+        message.isEmpty ? 'chmod failed' : message,
+        path,
+      );
+    }
+  }
+
+  Future<bool> isReadOnly(String path) async {
+    if (Platform.isWindows) {
+      try {
+        final result = await Process.run('attrib', [path]);
+        if (result.exitCode == 0) {
+          final lines = '${result.stdout}'
+              .split(RegExp(r'\r?\n'))
+              .where((line) => line.trim().isNotEmpty)
+              .toList();
+          if (lines.isNotEmpty) {
+            final line = lines.first;
+            final pathStart = line.indexOf(path);
+            final flags =
+                pathStart > 0 ? line.substring(0, pathStart) : line;
+            if (flags.contains('R')) return true;
+            if (flags.trim().isNotEmpty) return false;
+          }
+        }
+      } catch (_) {
+        // Fall back to the file mode below.
+      }
+    }
+    try {
+      final stat = await FileStat.stat(path);
+      return stat.mode != 0 && (stat.mode & 0x92) == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setReadOnly(String path, bool readOnly) async {
+    if (Platform.isWindows) {
+      final result = await Process.run('attrib', [readOnly ? '+R' : '-R', path]);
+      if (result.exitCode != 0) {
+        final message = '${result.stderr}'.trim();
+        throw FileSystemException(
+          message.isEmpty ? 'attrib failed' : message,
+          path,
+        );
+      }
+      return;
+    }
+    var bits = await permissionBits(path);
+    if (readOnly) {
+      bits &= ~0x92;
+    } else {
+      bits |= 0x80;
+    }
+    await setPermissionBits(path, bits);
+  }
+
   _DesktopEntry? _parseDesktopEntry(String contents, String locale) {
     var inDesktopEntry = false;
     var name = '';

@@ -59,6 +59,8 @@ void main() {
     await settings.setDefaultSortBy(SortBy.date);
     await settings.setDefaultSortAscending(false);
     await settings.setAutoUpdate(false);
+    expect(settings.useTrash, isTrue);
+    await settings.setUseTrash(false);
 
     final reloaded = SettingsController();
     await reloaded.load();
@@ -68,6 +70,7 @@ void main() {
     expect(reloaded.defaultSortBy, SortBy.date);
     expect(reloaded.defaultSortAscending, isFalse);
     expect(reloaded.autoUpdate, isFalse);
+    expect(reloaded.useTrash, isFalse);
   });
 
   test('favorites persist', () async {

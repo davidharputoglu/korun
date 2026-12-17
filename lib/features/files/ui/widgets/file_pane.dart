@@ -68,6 +68,9 @@ class FilePane extends StatefulWidget {
     required this.onToggleFavorite,
     required this.onFavoriteSelected,
     required this.onDropFiles,
+    required this.onNetwork,
+    required this.onConnectServer,
+    required this.onSambaShare,
   });
 
   final PaneController controller;
@@ -88,6 +91,9 @@ class FilePane extends StatefulWidget {
   final VoidCallback onToggleFavorite;
   final ValueChanged<String> onFavoriteSelected;
   final void Function(List<String> paths, String destDir) onDropFiles;
+  final VoidCallback onNetwork;
+  final VoidCallback onConnectServer;
+  final ValueChanged<String> onSambaShare;
 
   @override
   State<FilePane> createState() => _FilePaneState();
@@ -143,6 +149,12 @@ class _FilePaneState extends State<FilePane> {
         PopupMenuItem(value: 'cut', child: Text(tr(context, 'cut'))),
         PopupMenuItem(value: 'paste', child: Text(tr(context, 'paste'))),
         PopupMenuItem(value: 'send_to', child: Text(tr(context, 'send_to'))),
+        PopupMenuItem(value: 'share', child: Text(tr(context, 'share'))),
+        if (Platform.isLinux && entry.isDir)
+          PopupMenuItem(
+            value: 'samba_share',
+            child: Text(tr(context, 'samba_share')),
+          ),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'rename', child: Text(tr(context, 'rename'))),
         if (multi)
@@ -503,6 +515,12 @@ class _FilePaneState extends State<FilePane> {
               onSelected: (value) {
                 if (value is QuickFolder) {
                   widget.onQuickFolder(value);
+                } else if (value == 'network') {
+                  widget.onNetwork();
+                } else if (value == 'connect_server') {
+                  widget.onConnectServer();
+                } else if (value == 'samba_current') {
+                  widget.onSambaShare(widget.controller.currentPath);
                 } else if (value is String) {
                   widget.onFavoriteSelected(value);
                 }
@@ -518,6 +536,38 @@ class _FilePaneState extends State<FilePane> {
                           Icon(_quickFolderIcon(folder), size: 18),
                           const SizedBox(width: 8),
                           Text(tr(context, folder.localizationKey)),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<Object>(
+                    value: 'network',
+                    child: Row(
+                      children: [
+                        const Icon(Icons.lan_outlined, size: 18),
+                        const SizedBox(width: 8),
+                        Text(tr(context, 'network')),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<Object>(
+                    value: 'connect_server',
+                    child: Row(
+                      children: [
+                        const Icon(Icons.login, size: 18),
+                        const SizedBox(width: 8),
+                        Text(tr(context, 'connect_server')),
+                      ],
+                    ),
+                  ),
+                  if (Platform.isLinux)
+                    PopupMenuItem<Object>(
+                      value: 'samba_current',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.folder_shared_outlined, size: 18),
+                          const SizedBox(width: 8),
+                          Text(tr(context, 'samba_share_current')),
                         ],
                       ),
                     ),

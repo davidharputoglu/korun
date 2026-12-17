@@ -51,6 +51,7 @@ class SettingsController extends ChangeNotifier {
   bool _defaultSortAscending = true;
   bool _otkenEnabled = true;
   bool _autoUpdate = true;
+  bool _useTrash = true;
   List<String> _favoritePaths = [];
   bool _showFirstUseGuide = true;
   bool _isLoaded = false;
@@ -71,6 +72,7 @@ class SettingsController extends ChangeNotifier {
   bool get defaultSortAscending => _defaultSortAscending;
   bool get otkenEnabled => _otkenEnabled;
   bool get autoUpdate => _autoUpdate;
+  bool get useTrash => _useTrash;
   List<String> get favoritePaths => List.unmodifiable(_favoritePaths);
   bool isFavorite(String path) => _favoritePaths.contains(path);
   bool get showFirstUseGuide => _showFirstUseGuide;
@@ -122,6 +124,7 @@ class SettingsController extends ChangeNotifier {
     _defaultSortAscending = p.getBool('defaultSortAscending') ?? true;
     _otkenEnabled = p.getBool('otkenEnabled') ?? true;
     _autoUpdate = p.getBool('autoUpdate') ?? true;
+    _useTrash = p.getBool('useTrash') ?? true;
     _favoritePaths = List<String>.from(p.getStringList('favoritePaths') ?? const []);
     _showFirstUseGuide = p.getBool('showFirstUseGuide') ?? true;
     _isLoaded = true;
@@ -202,6 +205,11 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _persist();
   }
+  Future<void> setUseTrash(bool value) async {
+    _useTrash = value;
+    notifyListeners();
+    await _persist();
+  }
   Future<void> addFavorite(String path) async {
     if (_favoritePaths.contains(path)) return;
     _favoritePaths.add(path);
@@ -256,6 +264,7 @@ class SettingsController extends ChangeNotifier {
     await p.setBool('defaultSortAscending', _defaultSortAscending);
     await p.setBool('otkenEnabled', _otkenEnabled);
     await p.setBool('autoUpdate', _autoUpdate);
+    await p.setBool('useTrash', _useTrash);
     await p.setStringList('favoritePaths', _favoritePaths);
     await p.setBool('showFirstUseGuide', _showFirstUseGuide);
   }

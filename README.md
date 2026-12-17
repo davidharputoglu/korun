@@ -7,7 +7,9 @@
 <h1 align="center">Körün</h1>
 
 <p align="center">
-  <strong>Gestionnaire de fichiers double panneau pour Linux et Windows — avec aperçus intégrés.</strong>
+  <strong>Dual-pane file manager for Linux and Windows — with built-in previews.</strong><br>
+  <em>Gestionnaire de fichiers double panneau pour Linux et Windows — avec aperçus intégrés.</em><br>
+  <em>Linux ve Windows için yerleşik önizlemelerle çift panelli dosya yöneticisi.</em>
 </p>
 
 <p align="center">
@@ -65,7 +67,24 @@ interface is available in 12 languages.
 
 #### Files and folders
 - Open, **Open with…** (Linux and Windows), copy, cut, paste, send to,
-  rename, batch rename, properties, new folder.
+  share, rename, batch rename, properties, new folder.
+- **Share**: right-click one or more files or folders and choose **Share**.
+  Körün shows a temporary read-only link for this computer and the local network.
+  The link works in any browser on Windows and Linux, with no extra software.
+  Sharing stops when the share window closes.
+- **Network**: open the folder menu in the path bar and choose **Network** or
+  **Connect to server…**. **Connect to server…** accepts an address and optional
+  user name and password. On Linux, if `gvfs-smb` is missing, the window offers
+  a button to install the Samba tools with the system package manager.
+  Enter a server or share address (for example `\\server\share` or
+  `smb://server/share`). On Linux, SMB shares use `gio` and GVFS (`gvfs-smb`);
+  on Windows, Körün uses UNC paths and shows workgroup computers and shares.
+- **Samba sharing (Linux)**: right-click a folder and choose **Share with
+  Samba…**, or use **Share this folder with Samba…** in the folder menu. Körün
+  can install Samba, adds a guest share in `/etc/samba/korun-shares.conf`,
+  restarts the service, opens the firewall when possible and shows the
+  `\\address\share` link for other computers. A polkit password prompt is
+  required.
 - **Favorites**: click the star in the path bar to add or remove the current
   folder. Favorites appear in the folder menu next to quick folders and are
   saved between sessions.
@@ -132,22 +151,35 @@ instead of binary data. The tools are not bundled with the release packages.
 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-The script asks which format to install:
+The script first asks for the **installer language**: Français, English, or
+Türkçe. Then it asks for the installation format:
 
 - **Debian, Ubuntu and derivatives:** `.deb` package, AppImage, or source code.
 - **Fedora, RHEL and derivatives:** `.rpm` package, AppImage, or source code.
 - **Other distributions:** AppImage or source code.
 
+The script also asks whether to create a **desktop shortcut**. For AppImage and
+source code, it asks for the **installation folder**:
+
+- **AppImage** default: `~/.local/bin/korun.AppImage`, with a desktop launcher
+and automatic updates. You can choose another folder.
+- **Source code** default: `/opt/korun`, compiled with Git and Flutter 3.47.5,
+with the `/usr/bin/korun` launcher. You can choose another folder.
+- **`.deb` and `.rpm`** use the fixed system location `/opt/korun`. Choose
+AppImage or source code if you want a custom folder.
+
 The `.deb` and `.rpm` choices use the signed repository when it is available,
 so updates run through `apt` or `dnf`. Otherwise they install the package from
-the latest GitHub release. The AppImage is installed in
-`~/.local/bin/korun.AppImage` with a desktop launcher and can update itself.
-The source code choice compiles Körün with Git and Flutter 3.47.5 and installs
-it in `/opt/korun`. Set `KORUN_INSTALL_METHOD=deb|rpm|appimage|source` to skip the
-menu. To install a specific version:
+the latest GitHub release.
+
+Environment variables can skip questions: `KORUN_LANG=fr|en|tr`,
+`KORUN_INSTALL_DIR=/custom/path`, `KORUN_DESKTOP_SHORTCUT=yes|no`, and
+`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+
+To install a specific version:
 
 ```sh
-KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Signed APT and DNF repositories
@@ -189,7 +221,7 @@ publishes them when a `v*` tag is pushed, and adds `SHA256SUMS` and `install.sh`
 
 - **Debian / Ubuntu and derivatives:** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL and derivatives:** `korun-<version>-1.x86_64.rpm` (for
-example `korun-0.7.0-1.x86_64.rpm` in release v0.7.0).
+example `korun-0.8.0-1.x86_64.rpm` in release v0.8.0).
 - **Other Linux distributions:** portable `korun-<version>-x86_64.AppImage` or
 `korun-linux-x64.tar.gz`, or compile from source.
 - **Windows:** `korun-windows-x64-setup.exe` or `korun-windows-x64-portable.zip`.
@@ -331,7 +363,26 @@ un véritable aperçu de fichier. L’interface est traduite en 12 langues.
 
 #### Fichiers et dossiers
 - Ouvrir, **Ouvrir avec…** (Linux et Windows), copier, couper, coller, envoyer
-  vers, renommer, renommage groupé, propriétés, nouveau dossier.
+  vers, partager, renommer, renommage groupé, propriétés, nouveau dossier.
+- **Partager** : cliquez droit sur un ou plusieurs fichiers ou dossiers et
+  choisissez **Partager**. Körün affiche un lien temporaire en lecture seule pour
+  cet ordinateur et le réseau local. Le lien fonctionne dans n’importe quel
+  navigateur sous Windows et Linux, sans logiciel supplémentaire. Le partage
+  s’arrête quand la fenêtre de partage se ferme.
+- **Réseau** : ouvrez le menu des dossiers dans la barre de chemin et
+  choisissez **Réseau** ou **Se connecter au serveur…**. **Se connecter au
+  serveur…** accepte une adresse et un nom d’utilisateur et un mot de passe
+  facultatifs. Sous Linux, si `gvfs-smb` manque, la fenêtre propose un bouton
+  pour installer les outils Samba avec le gestionnaire de paquets du système. Saisissez un serveur ou un partage (par exemple
+  `\\serveur\partage` ou `smb://serveur/partage`). Sous Linux, les partages SMB
+  utilisent `gio` et GVFS (`gvfs-smb`) ; sous Windows, Körün utilise les chemins
+  UNC et affiche les ordinateurs du groupe de travail et leurs partages.
+- **Partage Samba (Linux)** : cliquez droit sur un dossier et choisissez
+  **Partager avec Samba…**, ou utilisez **Partager ce dossier avec Samba…**
+  dans le menu des dossiers. Körün peut installer Samba, ajoute un partage
+  invité dans `/etc/samba/korun-shares.conf`, redémarre le service, ouvre le
+  pare-feu quand c’est possible et affiche le lien `\\adresse\partage` pour
+  les autres ordinateurs. Une demande de mot de passe polkit est nécessaire.
 - **Favoris** : cliquez sur l’étoile dans la barre de chemin pour ajouter ou
   retirer le dossier courant. Les favoris apparaissent dans le menu des
   dossiers avec les dossiers rapides et sont conservés entre les sessions.
@@ -400,23 +451,36 @@ au lieu de données binaires. Ils ne sont pas inclus dans les paquets.
 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-Le script demande le format à installer :
+Le script demande d’abord la **langue de l’installation** : Français, English
+ou Türkçe. Puis il demande le format à installer :
 
 - **Debian, Ubuntu et dérivés :** paquet `.deb`, AppImage ou code source.
 - **Fedora, RHEL et dérivés :** paquet `.rpm`, AppImage ou code source.
 - **Autres distributions :** AppImage ou code source.
 
+Le script demande aussi s’il faut créer un **raccourci sur le Bureau**. Pour
+l’AppImage et le code source, il demande le **dossier d’installation** :
+
+- **AppImage** par défaut : `~/.local/bin/korun.AppImage`, avec un lanceur de
+bureau et la mise à jour automatique. Vous pouvez choisir un autre dossier.
+- **Code source** par défaut : `/opt/korun`, compilé avec Git et Flutter 3.47.5,
+avec le lanceur `/usr/bin/korun`. Vous pouvez choisir un autre dossier.
+- **`.deb` et `.rpm`** utilisent l’emplacement système fixe `/opt/korun`.
+Choisissez l’AppImage ou le code source pour un dossier personnalisé.
+
 Les choix `.deb` et `.rpm` utilisent le dépôt signé s’il est disponible : les
 mises à jour passent alors par `apt` ou `dnf`. Sinon, ils installent le paquet
-de la dernière release GitHub. L’AppImage est installée dans
-`~/.local/bin/korun.AppImage` avec un lanceur de bureau et peut se mettre à
-jour toute seule. Le choix code source compile Körün avec Git et Flutter 3.47.5 et
-l’installe dans `/opt/korun`. Définissez
-`KORUN_INSTALL_METHOD=deb|rpm|appimage|source` pour passer le menu. Pour
-installer une version précise :
+de la dernière release GitHub.
+
+Des variables d’environnement permettent de passer les questions :
+`KORUN_LANG=fr|en|tr`, `KORUN_INSTALL_DIR=/chemin/personnalise`,
+`KORUN_DESKTOP_SHORTCUT=yes|no` et
+`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+
+Pour installer une version précise :
 
 ```sh
-KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Dépôts APT et DNF signés
@@ -459,7 +523,7 @@ publie les paquets lorsqu’un tag `v*` est poussé, avec `SHA256SUMS` et
 
 - **Debian / Ubuntu et dérivés :** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL et dérivés :** `korun-<version>-1.x86_64.rpm` (par exemple
-`korun-0.7.0-1.x86_64.rpm` dans la release v0.7.0).
+`korun-0.8.0-1.x86_64.rpm` dans la release v0.8.0).
 - **Autres distributions Linux :** `korun-<version>-x86_64.AppImage` ou
 `korun-linux-x64.tar.gz`, ou compilation depuis les sources.
 - **Windows :** `korun-windows-x64-setup.exe` ou `korun-windows-x64-portable.zip`.
@@ -600,7 +664,25 @@ Arayüz 12 dilde kullanılabilir.
 
 #### Dosyalar ve klasörler
 - Aç, **Birlikte aç…** (Linux ve Windows), kopyala, kes, yapıştır, gönder,
-  yeniden adlandır, toplu yeniden adlandır, özellikler, yeni klasör.
+  paylaş, yeniden adlandır, toplu yeniden adlandır, özellikler, yeni klasör.
+- **Paylaş**: bir veya daha fazla dosya ya da klasöre sağ tıklayın ve
+  **Paylaş**’ı seçin. Körün bu bilgisayar ve yerel ağ için geçici, salt okunur
+  bir bağlantı gösterir. Bağlantı Windows ve Linux’ta her tarayıcıda ek yazılım
+  olmadan çalışır. Paylaşım penceresi kapanınca paylaşım durur.
+- **Ağ**: yol çubuğundaki klasör menüsünü açın ve **Ağ** veya **Sunucuya
+  bağlan…** seçeneğini seçin. **Sunucuya bağlan…** adres ile isteğe bağlı
+  kullanıcı adı ve parola kabul eder. Linux’ta `gvfs-smb` yoksa pencere, sistem
+  paket yöneticisiyle Samba araçlarını kurmak için bir düğme gösterir. Bir sunucu
+  veya paylaşım adresi girin (örneğin `\\sunucu\paylaşım` veya
+  `smb://sunucu/paylaşım`). Linux’ta SMB paylaşımları `gio` ve GVFS
+  (`gvfs-smb`) kullanır; Windows’ta Körün UNC yollarını kullanır ve çalışma
+  grubu bilgisayarlarını ve paylaşımlarını gösterir.
+- **Samba paylaşımı (Linux)**: bir klasöre sağ tıklayın ve **Samba ile
+  paylaş…** seçeneğini seçin ya da klasör menüsündeki **Bu klasörü Samba ile
+  paylaş…** seçeneğini kullanın. Körün Samba’yı kurabilir,
+  `/etc/samba/korun-shares.conf` dosyasına konuk paylaşımı ekler, hizmeti
+  yeniden başlatır, mümkünse güvenlik duvarını açar ve diğer bilgisayarlar
+  için `\\adres\paylaşım` bağlantısını gösterir. Polkit parola isteği gerekir.
 - **Favoriler**: geçerli klasörü eklemek veya kaldırmak için yol çubuğundaki
   yıldıza tıklayın. Favoriler klasör menüsünde hızlı klasörlerle birlikte
   görünür ve oturumlar arasında korunur.
@@ -667,22 +749,35 @@ açık bir mesaj gösterir. Araçlar yayımlanan paketlere dâhil değildir.
 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-Betik hangi biçimin kurulacağını sorar:
+Betik önce **kurulum dilini** sorar: Français, English veya Türkçe. Ardından
+kurulum biçimini sorar:
 
 - **Debian, Ubuntu ve türevleri:** `.deb` paketi, AppImage veya kaynak kod.
 - **Fedora, RHEL ve türevleri:** `.rpm` paketi, AppImage veya kaynak kod.
 - **Diğer dağıtımlar:** AppImage veya kaynak kod.
 
+Betik ayrıca **masaüstü kısayolu** oluşturulup oluşturulmayacağını sorar.
+AppImage ve kaynak kod için **kurulum klasörünü** sorar:
+
+- **AppImage** varsayılanı: `~/.local/bin/korun.AppImage`; masaüstü başlatıcısı
+ve otomatik güncelleme ile gelir. Başka bir klasör seçebilirsiniz.
+- **Kaynak kod** varsayılanı: `/opt/korun`; Git ve Flutter 3.47.5 ile derlenir,
+başlatıcı `/usr/bin/korun` olur. Başka bir klasör seçebilirsiniz.
+- **`.deb` ve `.rpm`** sabit sistem konumu `/opt/korun` kullanır. Özel klasör
+için AppImage veya kaynak kodu seçin.
+
 `.deb` ve `.rpm` seçenekleri imzalı depo varsa onu kullanır; güncellemeler
 `apt` veya `dnf` ile yapılır. Aksi hâlde son GitHub sürümündeki paketi kurar.
-AppImage `~/.local/bin/korun.AppImage` konumuna masaüstü başlatıcısıyla
-kurulur ve kendini güncelleyebilir. Kaynak kod seçeneği Git ve Flutter 3.47.5
-ile Körün’u derler ve `/opt/korun` içine kurar. Menüyü atlamak için
-`KORUN_INSTALL_METHOD=deb|rpm|appimage|source` değişkenini kullanın. Belirli bir
-sürüm için:
+
+Soruları atlamak için ortam değişkenleri:
+`KORUN_LANG=fr|en|tr`, `KORUN_INSTALL_DIR=/ozel/yol`,
+`KORUN_DESKTOP_SHORTCUT=yes|no` ve
+`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+
+Belirli bir sürüm için:
 
 ```sh
-KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### İmzalı APT ve DNF depoları
@@ -725,7 +820,7 @@ dosyalarını ekler.
 
 - **Debian / Ubuntu ve türevleri:** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL ve türevleri:** `korun-<version>-1.x86_64.rpm` (örneğin
-v0.7.0 sürümünde `korun-0.7.0-1.x86_64.rpm`).
+v0.8.0 sürümünde `korun-0.8.0-1.x86_64.rpm`).
 - **Diğer Linux dağıtımları:** taşınabilir `korun-<version>-x86_64.AppImage`
 veya `korun-linux-x64.tar.gz` ya da kaynaktan derleme.
 - **Windows:** `korun-windows-x64-setup.exe` veya `korun-windows-x64-portable.zip`.
