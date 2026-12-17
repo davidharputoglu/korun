@@ -2,6 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:korun/features/files/data/services/network_service.dart';
 
 void main() {
+  test('recognizes network paths typed in the location bar', () {
+    expect(NetworkService.looksLikeNetworkPath(r'\\192.168.1.17\Bureau'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('//192.168.1.17/Bureau'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('smb://192.168.1.17/Bureau'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('  SMB://serveur/partage  '), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('/home/david/Bureau'), isFalse);
+    expect(NetworkService.looksLikeNetworkPath(r'C:\Windows'), isFalse);
+    expect(NetworkService.looksLikeNetworkPath(''), isFalse);
+  });
+
   test('detects a server address without a share', () async {
     final service = NetworkService();
     final unc = await service.open(r'\\serveur');

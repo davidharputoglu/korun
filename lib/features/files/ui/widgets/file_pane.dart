@@ -71,6 +71,7 @@ class FilePane extends StatefulWidget {
     required this.onNetwork,
     required this.onConnectServer,
     required this.onSambaShare,
+    this.onPathSubmitted,
   });
 
   final PaneController controller;
@@ -94,6 +95,7 @@ class FilePane extends StatefulWidget {
   final VoidCallback onNetwork;
   final VoidCallback onConnectServer;
   final ValueChanged<String> onSambaShare;
+  final Future<bool> Function(String path)? onPathSubmitted;
 
   @override
   State<FilePane> createState() => _FilePaneState();
@@ -626,7 +628,18 @@ class _FilePaneState extends State<FilePane> {
                 const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             border: const OutlineInputBorder(),
           ),
-          onSubmitted: (value) => controller.cd(value),
+          onSubmitted: (value) async {
+            _pathFocus.unfocus();
+            var ok = true;
+            final handler = widget.onPathSubmitted;
+            if (handler != null) {
+              ok = await handler(value);
+            } else {
+              await controller.cd(value);
+            }
+            if (!mounted) return;
+            if (!ok) _pathCtl.text = controller.currentPath;
+          },
           onTap: widget.onActivate,
         ),
       );

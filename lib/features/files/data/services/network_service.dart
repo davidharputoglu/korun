@@ -59,6 +59,15 @@ class _ParsedAddress {
 }
 
 class NetworkService {
+  static bool looksLikeNetworkPath(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return false;
+    final lower = text.toLowerCase();
+    return lower.startsWith('smb://') ||
+        text.startsWith(r'\\') ||
+        text.startsWith('//');
+  }
+
   Future<List<NetworkLocation>> discover() =>
       Platform.isWindows ? _discoverWindows() : _discoverLinux();
 
@@ -435,7 +444,26 @@ fi
         throw const NetworkException('gio not found', gvfsMissing: true);
       }
       mountPath = await findMount();
-      if (mountPath == null) {
+      if (mountPath == null && parsed.userInfo == null) {
+        final guestUri = Uri(
+          scheme: 'smb',
+          host: host,
+          userInfo: 'guest',
+          pathSegments: [share],
+        ).toString();
+        final guestResult =
+            await _run('gio', ['mount', guestUri], timeout: const Duration(seconds: 20));
+        if (guestResult == null) {
+          throw const NetworkException('gio not found', gvfsMissing: true);
+        }
+        mountPath = await findMount();
+        if (mountPath == null) {
+          final message = '${guestResult.stderr}'.trim().isNotEmpty
+              ? '${guestResult.stderr}'.trim()
+              : '${result.stderr}'.trim();
+          throw NetworkException(message.isEmpty ? 'Mount failed' : message);
+        }
+      } else if (mountPath == null) {
         final message = '${result.stderr}'.trim();
         throw NetworkException(message.isEmpty ? 'Mount failed' : message);
       }

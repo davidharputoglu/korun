@@ -251,13 +251,37 @@ else
     fi
   fi
 fi
-if command -v systemctl >/dev/null 2>&1; then
+if command -v testparm >/dev/null 2>&1; then
+  if ! testparm -s >/dev/null 2>&1; then
+    echo "Invalid Samba configuration" >&2
+    exit 1
+  fi
+fi
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   systemctl enable --now smbd >/dev/null 2>&1 || systemctl enable --now smb >/dev/null 2>&1 || true
   systemctl reload-or-restart smbd >/dev/null 2>&1 || systemctl reload-or-restart smb >/dev/null 2>&1 || true
+  if ! systemctl is-active --quiet smbd && ! systemctl is-active --quiet smb; then
+    echo "Samba service is not running. Check: systemctl status smbd" >&2
+    exit 1
+  fi
 elif command -v service >/dev/null 2>&1; then
   service smbd restart >/dev/null 2>&1 || service smb restart >/dev/null 2>&1 || true
+  if ! pgrep -x smbd >/dev/null 2>&1; then
+    echo "Samba service is not running. Check: service smbd status" >&2
+    exit 1
+  fi
+else
+  if ! pgrep -x smbd >/dev/null 2>&1; then
+    echo "Samba service is not running" >&2
+    exit 1
+  fi
 fi
-if command -v ufw >/dev/null 2>&1; then ufw allow samba >/dev/null 2>&1 || true; fi
+if command -v ufw >/dev/null 2>&1; then
+  if ! ufw allow samba >/dev/null 2>&1; then
+    ufw allow 445/tcp >/dev/null 2>&1 || true
+    ufw allow 139/tcp >/dev/null 2>&1 || true
+  fi
+fi
 if command -v firewall-cmd >/dev/null 2>&1; then
   firewall-cmd --permanent --add-service=samba >/dev/null 2>&1 || true
   firewall-cmd --reload >/dev/null 2>&1 || true

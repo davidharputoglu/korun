@@ -19,6 +19,7 @@ import '../../settings/ui/theme_dialog.dart';
 import '../data/models/file_entry.dart';
 import '../data/services/file_search_service.dart';
 import '../data/services/file_system_service.dart';
+import '../data/services/network_service.dart';
 import '../data/services/trash_service.dart';
 import '../state/pane_controller.dart';
 import 'batch_rename_dialog.dart';
@@ -214,6 +215,59 @@ class _HomePageState extends State<HomePage> {
       builder: (_) => const NetworkDialog(),
     );
     if (path != null) await pane.cd(path);
+  }
+
+  Future<bool> _navigatePath(PaneController pane, String raw) async {
+    final input = raw.trim();
+    if (input.isEmpty) return false;
+    if (!NetworkService.looksLikeNetworkPath(input)) {
+      await pane.cd(input);
+      return true;
+    }
+    final service = NetworkService();
+    try {
+      final result = await service.open(input);
+      if (!mounted) return false;
+      if (result.path != null) {
+        await pane.cd(result.path!);
+        return true;
+      }
+      await _showNetworkError(NetworkException(result.server ?? input));
+      return false;
+    } catch (error) {
+      if (!mounted) return false;
+      await _showNetworkError(error);
+      return false;
+    }
+  }
+
+  Future<void> _showNetworkError(Object error) async {
+    final String message;
+    if (error is NetworkException) {
+      if (error.gvfsMissing) {
+        message = tr(context, 'network_gvfs_missing');
+      } else if (error.pkexecMissing) {
+        message = tr(context, 'network_pkexec_missing');
+      } else {
+        message = '${tr(context, 'network_failed')}\n${error.message}';
+      }
+    } else {
+      message = '${tr(context, 'network_failed')}\n$error';
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr(dialogContext, 'network_failed')),
+        content: SelectableText(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(tr(dialogContext, 'close')),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _connectServer(PaneController pane) async {
@@ -832,6 +886,7 @@ class _HomePageState extends State<HomePage> {
                   onNetwork: () => _openNetwork(_left),
                   onConnectServer: () => _connectServer(_left),
                   onSambaShare: _openSambaShare,
+                  onPathSubmitted: (value) => _navigatePath(_left, value),
                   tabs: _leftTabs,
                   activeTab: _leftTab,
                   onTabSelected: (i) => _selectTab(0, i),
@@ -858,6 +913,7 @@ class _HomePageState extends State<HomePage> {
                   onNetwork: () => _openNetwork(_right),
                   onConnectServer: () => _connectServer(_right),
                   onSambaShare: _openSambaShare,
+                  onPathSubmitted: (value) => _navigatePath(_right, value),
                   tabs: _rightTabs,
                   activeTab: _rightTab,
                   onTabSelected: (i) => _selectTab(1, i),
