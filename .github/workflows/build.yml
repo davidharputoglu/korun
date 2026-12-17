@@ -76,17 +76,18 @@ jobs:
         with:
           go-version: stable
 
-      - name: Build Debian and RPM packages
+      - name: Build Debian, RPM and Arch packages
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3
           "$HOME/go/bin/nfpm" pkg --config packaging/linux/nfpm.yaml --packager deb --target .
           "$HOME/go/bin/nfpm" pkg --config packaging/linux/nfpm.yaml --packager rpm --target .
+          "$HOME/go/bin/nfpm" pkg --config packaging/linux/nfpm.yaml --packager archlinux --target .
 
       - name: Check Linux packages
         run: |
-          ls -lh korun-linux-x64.tar.gz korun-*-x86_64.AppImage korun_*.deb korun-*.rpm
+          ls -lh korun-linux-x64.tar.gz korun-*-x86_64.AppImage korun_*.deb korun-*.rpm korun-*.pkg.tar.zst
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,6 +97,7 @@ jobs:
             korun-*.AppImage
             korun_*.deb
             korun-*.rpm
+            korun-*.pkg.tar.zst
 
   windows:
     needs: version
@@ -172,7 +174,7 @@ jobs:
           name: Körün v${{ needs.version.outputs.version }}
           body: |
             Release **Körün v${{ needs.version.outputs.version }}**
-            - Linux x64: AppImage, Debian package (.deb), RPM package (.rpm), portable archive (.tar.gz)
+            - Linux x64: AppImage, Debian package (.deb), RPM package (.rpm), Arch package (.pkg.tar.zst), portable archive (.tar.gz)
             - Windows x64: installer (.exe) and portable archive (.zip)
             - Linux installer script (install.sh) and SHA256SUMS
             - Optional Linux preview dependencies: ffmpeg for video/audio thumbnails and LibreOffice for Office documents.

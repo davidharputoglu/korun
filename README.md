@@ -155,7 +155,8 @@ The script first asks for the **installer language**: Français, English, or
 Türkçe. Then it asks for the installation format:
 
 - **Debian, Ubuntu and derivatives:** `.deb` package, AppImage, or source code.
-- **Fedora, RHEL and derivatives:** `.rpm` package, AppImage, or source code.
+- **Fedora, RHEL, openSUSE and derivatives:** `.rpm` package, AppImage, or source code.
+- **Arch Linux:** `.pkg.tar.zst` package, AppImage, or source code.
 - **Other distributions:** AppImage or source code.
 
 The script also asks whether to create a **desktop shortcut**. For AppImage and
@@ -168,13 +169,13 @@ with the `/usr/bin/korun` launcher. You can choose another folder.
 - **`.deb` and `.rpm`** use the fixed system location `/opt/korun`. Choose
 AppImage or source code if you want a custom folder.
 
-The `.deb` and `.rpm` choices use the signed repository when it is available,
-so updates run through `apt` or `dnf`. Otherwise they install the package from
-the latest GitHub release.
+The `.deb`, `.rpm` and Arch choices use the signed repository when it is
+available, so updates run through `apt`, `dnf`, `zypper` or `pacman`. Otherwise
+they install the package from the latest GitHub release.
 
 Environment variables can skip questions: `KORUN_LANG=fr|en|tr`,
 `KORUN_INSTALL_DIR=/custom/path`, `KORUN_DESKTOP_SHORTCUT=yes|no`, and
-`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+`KORUN_INSTALL_METHOD=deb|rpm|pacman|appimage|source`.
 
 To install a specific version:
 
@@ -182,7 +183,7 @@ To install a specific version:
 KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-#### Signed APT and DNF repositories
+#### Signed APT, DNF, Zypper and Pacman repositories
 
 Once the signed repository is published, the install script adds it
 automatically. Manual setup:
@@ -204,6 +205,33 @@ gpgcheck=1
 gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
 EOF
 sudo dnf install korun
+
+# openSUSE
+sudo tee /etc/zypp/repos.d/korun.repo >/dev/null <<'EOF'
+[korun]
+name=Körün
+type=rpm-md
+baseurl=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/rpm/$basearch
+enabled=1
+autorefresh=1
+gpgcheck=1
+gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
+EOF
+sudo zypper --gpg-auto-import-keys refresh
+sudo zypper install korun
+
+# Arch Linux
+curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg -o /tmp/korun.gpg
+sudo pacman-key --add /tmp/korun.gpg
+KEY="$(gpg --show-keys --with-colons /tmp/korun.gpg | awk -F: '$1=="fpr"{print $10; exit}')"
+sudo pacman-key --lsign-key "$KEY"
+sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+
+[korun]
+SigLevel = Required DatabaseOptional
+Server = https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/arch/$arch
+EOF
+sudo pacman -Sy korun
 ```
 
 Updates:
@@ -211,6 +239,8 @@ Updates:
 ```sh
 sudo apt update && sudo apt upgrade korun   # Debian / Ubuntu
 sudo dnf upgrade korun                      # Fedora
+sudo zypper update korun                    # openSUSE
+sudo pacman -Syu korun                      # Arch Linux
 ```
 
 #### Releases and Windows
@@ -220,8 +250,9 @@ provides Linux x64 packages and Windows x64 packages. GitHub Actions builds and
 publishes them when a `v*` tag is pushed, and adds `SHA256SUMS` and `install.sh`.
 
 - **Debian / Ubuntu and derivatives:** `korun_<version>_amd64.deb`.
-- **Fedora / RHEL and derivatives:** `korun-<version>-1.x86_64.rpm` (for
+- **Fedora / RHEL / openSUSE and derivatives:** `korun-<version>-1.x86_64.rpm` (for
 example `korun-0.8.0-1.x86_64.rpm` in release v0.8.0).
+- **Arch Linux:** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Other Linux distributions:** portable `korun-<version>-x86_64.AppImage` or
 `korun-linux-x64.tar.gz`, or compile from source.
 - **Windows:** `korun-windows-x64-setup.exe` or `korun-windows-x64-portable.zip`.
@@ -236,11 +267,12 @@ example `korun-0.8.0-1.x86_64.rpm` in release v0.8.0).
 - **About → Check for updates** runs the same check manually and shows a
   progress bar while downloading.
 - `.deb` and `.rpm` installations show the `apt` or `dnf` command to run.
-  They are updated by the signed repository.
+  They are updated by the signed repository. Arch Linux packages are updated
+  with `sudo pacman -Syu korun`.
 
 #### Signing key (repository maintainers)
 
-The `Publish Signed Linux Repository` workflow signs the APT and DNF
+The `Publish Signed Linux Repository` workflow signs the APT, DNF and Pacman
 repositories with a GPG key stored in the GitHub Actions secret
 `GPG_PRIVATE_KEY`. Generate a key without passphrase for CI:
 
@@ -251,8 +283,8 @@ gpg --armor --export-secret-keys "Körün packages" > korun-private.asc
 
 Copy the contents of `korun-private.asc` into the `GPG_PRIVATE_KEY` secret,
 then delete the local file. Publish a release or run the workflow; it publishes
-`korun.gpg`, the APT repository, and the DNF repository to the `gh-pages`
-branch.
+`korun.gpg`, the APT repository, the DNF/Zypper repository, and the Pacman
+repository to the `gh-pages` branch.
 
 ### Build from source
 
@@ -455,7 +487,8 @@ Le script demande d’abord la **langue de l’installation** : Français, Engli
 ou Türkçe. Puis il demande le format à installer :
 
 - **Debian, Ubuntu et dérivés :** paquet `.deb`, AppImage ou code source.
-- **Fedora, RHEL et dérivés :** paquet `.rpm`, AppImage ou code source.
+- **Fedora, RHEL, openSUSE et dérivés :** paquet `.rpm`, AppImage ou code source.
+- **Arch Linux :** paquet `.pkg.tar.zst`, AppImage ou code source.
 - **Autres distributions :** AppImage ou code source.
 
 Le script demande aussi s’il faut créer un **raccourci sur le Bureau**. Pour
@@ -468,14 +501,14 @@ avec le lanceur `/usr/bin/korun`. Vous pouvez choisir un autre dossier.
 - **`.deb` et `.rpm`** utilisent l’emplacement système fixe `/opt/korun`.
 Choisissez l’AppImage ou le code source pour un dossier personnalisé.
 
-Les choix `.deb` et `.rpm` utilisent le dépôt signé s’il est disponible : les
-mises à jour passent alors par `apt` ou `dnf`. Sinon, ils installent le paquet
-de la dernière release GitHub.
+Les choix `.deb`, `.rpm` et Arch utilisent le dépôt signé s’il est disponible :
+les mises à jour passent alors par `apt`, `dnf`, `zypper` ou `pacman`. Sinon, ils
+installent le paquet de la dernière release GitHub.
 
 Des variables d’environnement permettent de passer les questions :
 `KORUN_LANG=fr|en|tr`, `KORUN_INSTALL_DIR=/chemin/personnalise`,
 `KORUN_DESKTOP_SHORTCUT=yes|no` et
-`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+`KORUN_INSTALL_METHOD=deb|rpm|pacman|appimage|source`.
 
 Pour installer une version précise :
 
@@ -483,7 +516,7 @@ Pour installer une version précise :
 KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-#### Dépôts APT et DNF signés
+#### Dépôts APT, DNF, Zypper et Pacman signés
 
 Une fois le dépôt signé publié, le script d’installation l’ajoute
 automatiquement. Installation manuelle :
@@ -505,6 +538,33 @@ gpgcheck=1
 gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
 EOF
 sudo dnf install korun
+
+# openSUSE
+sudo tee /etc/zypp/repos.d/korun.repo >/dev/null <<'EOF'
+[korun]
+name=Körün
+type=rpm-md
+baseurl=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/rpm/$basearch
+enabled=1
+autorefresh=1
+gpgcheck=1
+gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
+EOF
+sudo zypper --gpg-auto-import-keys refresh
+sudo zypper install korun
+
+# Arch Linux
+curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg -o /tmp/korun.gpg
+sudo pacman-key --add /tmp/korun.gpg
+KEY="$(gpg --show-keys --with-colons /tmp/korun.gpg | awk -F: '$1=="fpr"{print $10; exit}')"
+sudo pacman-key --lsign-key "$KEY"
+sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+
+[korun]
+SigLevel = Required DatabaseOptional
+Server = https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/arch/$arch
+EOF
+sudo pacman -Sy korun
 ```
 
 Mises à jour :
@@ -512,6 +572,8 @@ Mises à jour :
 ```sh
 sudo apt update && sudo apt upgrade korun   # Debian / Ubuntu
 sudo dnf upgrade korun                      # Fedora
+sudo zypper update korun                    # openSUSE
+sudo pacman -Syu korun                      # Arch Linux
 ```
 
 #### Releases et Windows
@@ -522,8 +584,9 @@ publie les paquets lorsqu’un tag `v*` est poussé, avec `SHA256SUMS` et
 `install.sh`.
 
 - **Debian / Ubuntu et dérivés :** `korun_<version>_amd64.deb`.
-- **Fedora / RHEL et dérivés :** `korun-<version>-1.x86_64.rpm` (par exemple
+- **Fedora / RHEL / openSUSE et dérivés :** `korun-<version>-1.x86_64.rpm` (par exemple
 `korun-0.8.0-1.x86_64.rpm` dans la release v0.8.0).
+- **Arch Linux :** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Autres distributions Linux :** `korun-<version>-x86_64.AppImage` ou
 `korun-linux-x64.tar.gz`, ou compilation depuis les sources.
 - **Windows :** `korun-windows-x64-setup.exe` ou `korun-windows-x64-portable.zip`.
@@ -538,12 +601,14 @@ publie les paquets lorsqu’un tag `v*` est poussé, avec `SHA256SUMS` et
 - **À propos → Vérifier les mises à jour** lance la même vérification à la main
   et affiche une barre de progression pendant le téléchargement.
 - Les installations `.deb` et `.rpm` affichent la commande `apt` ou `dnf` à
-  lancer. Elles sont mises à jour par le dépôt signé.
+  lancer. Elles sont mises à jour par le dépôt signé. Le paquet Arch Linux se
+  met à jour avec `sudo pacman -Syu korun`.
 
 #### Clé de signature (maintenance du dépôt)
 
-Le workflow `Publish Signed Linux Repository` signe les dépôts APT et DNF avec
-une clé GPG stockée dans le secret GitHub Actions `GPG_PRIVATE_KEY`. Générez
+Le workflow `Publish Signed Linux Repository` signe les dépôts APT, DNF et
+Pacman avec une clé GPG stockée dans le secret GitHub Actions
+`GPG_PRIVATE_KEY`. Générez
 une clé sans phrase secrète pour le CI :
 
 ```sh
@@ -553,7 +618,8 @@ gpg --armor --export-secret-keys "Körün packages" > korun-private.asc
 
 Copiez le contenu de `korun-private.asc` dans le secret `GPG_PRIVATE_KEY`, puis
 supprimez le fichier local. Publiez une release ou lancez le workflow : il
-publie `korun.gpg`, le dépôt APT et le dépôt DNF dans la branche `gh-pages`.
+publie `korun.gpg`, le dépôt APT, le dépôt DNF/Zypper et le dépôt Pacman dans
+la branche `gh-pages`.
 
 ### Compilation depuis les sources
 
@@ -753,7 +819,8 @@ Betik önce **kurulum dilini** sorar: Français, English veya Türkçe. Ardında
 kurulum biçimini sorar:
 
 - **Debian, Ubuntu ve türevleri:** `.deb` paketi, AppImage veya kaynak kod.
-- **Fedora, RHEL ve türevleri:** `.rpm` paketi, AppImage veya kaynak kod.
+- **Fedora, RHEL, openSUSE ve türevleri:** `.rpm` paketi, AppImage veya kaynak kod.
+- **Arch Linux:** `.pkg.tar.zst` paketi, AppImage veya kaynak kod.
 - **Diğer dağıtımlar:** AppImage veya kaynak kod.
 
 Betik ayrıca **masaüstü kısayolu** oluşturulup oluşturulmayacağını sorar.
@@ -766,13 +833,14 @@ başlatıcı `/usr/bin/korun` olur. Başka bir klasör seçebilirsiniz.
 - **`.deb` ve `.rpm`** sabit sistem konumu `/opt/korun` kullanır. Özel klasör
 için AppImage veya kaynak kodu seçin.
 
-`.deb` ve `.rpm` seçenekleri imzalı depo varsa onu kullanır; güncellemeler
-`apt` veya `dnf` ile yapılır. Aksi hâlde son GitHub sürümündeki paketi kurar.
+`.deb`, `.rpm` ve Arch seçenekleri imzalı depo varsa onu kullanır; güncellemeler
+`apt`, `dnf`, `zypper` veya `pacman` ile yapılır. Aksi hâlde son GitHub
+sürümündeki paketi kurar.
 
 Soruları atlamak için ortam değişkenleri:
 `KORUN_LANG=fr|en|tr`, `KORUN_INSTALL_DIR=/ozel/yol`,
 `KORUN_DESKTOP_SHORTCUT=yes|no` ve
-`KORUN_INSTALL_METHOD=deb|rpm|appimage|source`.
+`KORUN_INSTALL_METHOD=deb|rpm|pacman|appimage|source`.
 
 Belirli bir sürüm için:
 
@@ -780,7 +848,7 @@ Belirli bir sürüm için:
 KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
-#### İmzalı APT ve DNF depoları
+#### İmzalı APT, DNF, Zypper ve Pacman depoları
 
 İmzalı depo yayımlandıktan sonra kurulum betiği onu otomatik ekler. Elle
 kurulum:
@@ -802,6 +870,33 @@ gpgcheck=1
 gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
 EOF
 sudo dnf install korun
+
+# openSUSE
+sudo tee /etc/zypp/repos.d/korun.repo >/dev/null <<'EOF'
+[korun]
+name=Körün
+type=rpm-md
+baseurl=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/rpm/$basearch
+enabled=1
+autorefresh=1
+gpgcheck=1
+gpgkey=https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg
+EOF
+sudo zypper --gpg-auto-import-keys refresh
+sudo zypper install korun
+
+# Arch Linux
+curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun.gpg -o /tmp/korun.gpg
+sudo pacman-key --add /tmp/korun.gpg
+KEY="$(gpg --show-keys --with-colons /tmp/korun.gpg | awk -F: '$1=="fpr"{print $10; exit}')"
+sudo pacman-key --lsign-key "$KEY"
+sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+
+[korun]
+SigLevel = Required DatabaseOptional
+Server = https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/arch/$arch
+EOF
+sudo pacman -Sy korun
 ```
 
 Güncellemeler:
@@ -809,6 +904,8 @@ Güncellemeler:
 ```sh
 sudo apt update && sudo apt upgrade korun   # Debian / Ubuntu
 sudo dnf upgrade korun                      # Fedora
+sudo zypper update korun                    # openSUSE
+sudo pacman -Syu korun                      # Arch Linux
 ```
 
 #### Sürümler ve Windows
@@ -819,8 +916,9 @@ GitHub Actions paketleri oluşturur, yayımlar ve `SHA256SUMS` ile `install.sh`
 dosyalarını ekler.
 
 - **Debian / Ubuntu ve türevleri:** `korun_<version>_amd64.deb`.
-- **Fedora / RHEL ve türevleri:** `korun-<version>-1.x86_64.rpm` (örneğin
+- **Fedora / RHEL / openSUSE ve türevleri:** `korun-<version>-1.x86_64.rpm` (örneğin
 v0.8.0 sürümünde `korun-0.8.0-1.x86_64.rpm`).
+- **Arch Linux:** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Diğer Linux dağıtımları:** taşınabilir `korun-<version>-x86_64.AppImage`
 veya `korun-linux-x64.tar.gz` ya da kaynaktan derleme.
 - **Windows:** `korun-windows-x64-setup.exe` veya `korun-windows-x64-portable.zip`.
@@ -834,13 +932,14 @@ veya `korun-linux-x64.tar.gz` ya da kaynaktan derleme.
 - **Hakkında → Güncellemeleri denetle** aynı denetimi elle çalıştırır ve indirme
   sırasında ilerleme çubuğu gösterir.
 - `.deb` ve `.rpm` kurulumları çalıştırılacak `apt` veya `dnf` komutunu
-  gösterir. İmzalı depo ile güncellenirler.
+  gösterir. İmzalı depo ile güncellenirler. Arch Linux paketi
+  `sudo pacman -Syu korun` ile güncellenir.
 
 #### İmza anahtarı (depo bakımı)
 
-`Publish Signed Linux Repository` iş akışı APT ve DNF depolarını GitHub Actions
-`GPG_PRIVATE_KEY` gizli anahtarıyla imzalar. CI için parolasız anahtar
-oluşturun:
+`Publish Signed Linux Repository` iş akışı APT, DNF ve Pacman depolarını
+GitHub Actions `GPG_PRIVATE_KEY` gizli anahtarıyla imzalar. CI için parolasız
+anahtar oluşturun:
 
 ```sh
 gpg --batch --passphrase '' --quick-generate-key "Körün packages" rsa4096 sign never
@@ -849,7 +948,7 @@ gpg --armor --export-secret-keys "Körün packages" > korun-private.asc
 
 `korun-private.asc` içeriğini `GPG_PRIVATE_KEY` gizli anahtarına kopyalayın ve
 yerel dosyayı silin. Bir sürüm yayımlayın veya iş akışını başlatın; `korun.gpg`,
-APT deposu ve DNF deposu `gh-pages` dalına yayımlanır.
+APT deposu, DNF/Zypper deposu ve Pacman deposu `gh-pages` dalına yayımlanır.
 
 ### Kaynaktan derleme
 

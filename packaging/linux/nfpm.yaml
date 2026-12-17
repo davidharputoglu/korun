@@ -6,6 +6,8 @@ section: utils
 priority: optional
 maintainer: Körün contributors
 description: Gestionnaire de fichiers à double panneau avec aperçu intégré.
+homepage: https://github.com/davidharputoglu/korun
+license: MIT
 contents:
   - src: build/linux/x64/release/bundle
     dst: /opt/korun
@@ -24,6 +26,9 @@ depends:
   - libgstreamer1.0-0
   - libgstreamer-plugins-base1.0-0
   - gstreamer1.0-plugins-good
+archlinux:
+  arch: x86_64
+  packager: Körün contributors
 overrides:
   rpm:
     depends:
@@ -32,3 +37,10 @@ overrides:
       - gstreamer1
       - gstreamer1-plugins-base
       - gstreamer1-plugins-good
+  archlinux:
+    depends:
+      - glibc
+      - gtk3
+      - gstreamer
+      - gst-plugins-base
+      - gst-plugins-good

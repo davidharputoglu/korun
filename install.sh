@@ -4,7 +4,7 @@
 # Optional environment variables (skip the matching question):
 #   KORUN_LANG=fr|en|tr                     installer language
 #   KORUN_VERSION=0.8.0                     install a specific release
-#   KORUN_INSTALL_METHOD=deb|rpm|appimage|source
+#   KORUN_INSTALL_METHOD=deb|rpm|pacman|appimage|source
 #   KORUN_INSTALL_DIR=/custom/path          AppImage / source install folder
 #   KORUN_DESKTOP_SHORTCUT=yes|no           create a desktop shortcut
 set -euo pipefail
@@ -303,17 +303,80 @@ EOF
   $SUDO dnf install -y korun
 }
 
+install_zypper_repo() {
+  say "$(t "Ajout du dépôt Körün signé pour Zypper…" "Adding the signed Körün Zypper repository…" "İmzalı Körün Zypper deposu ekleniyor…")"
+  $SUDO tee /etc/zypp/repos.d/korun.repo >/dev/null <<EOF
+[korun]
+name=Körün
+type=rpm-md
+baseurl=${PAGES_URL}/rpm/\$basearch
+enabled=1
+autorefresh=1
+gpgcheck=1
+gpgkey=${PAGES_URL}/korun.gpg
+EOF
+  $SUDO zypper --non-interactive --gpg-auto-import-keys refresh || true
+  $SUDO zypper --non-interactive install korun
+}
+
 install_rpm() {
   if repo_ready "${PAGES_URL}/rpm/x86_64/repodata/repomd.xml" && repo_ready "${PAGES_URL}/korun.gpg"; then
-    install_dnf_repo
-    say "$(t "Körün installé depuis le dépôt. Mises à jour : sudo dnf upgrade korun" "Körün installed from the repository. Updates: sudo dnf upgrade korun" "Körün depodan kuruldu. Güncellemeler: sudo dnf upgrade korun")"
+    if command -v dnf >/dev/null 2>&1; then
+      install_dnf_repo
+      say "$(t "Körün installé depuis le dépôt. Mises à jour : sudo dnf upgrade korun" "Körün installed from the repository. Updates: sudo dnf upgrade korun" "Körün depodan kuruldu. Güncellemeler: sudo dnf upgrade korun")"
+    else
+      install_zypper_repo
+      say "$(t "Körün installé depuis le dépôt. Mises à jour : sudo zypper update korun" "Körün installed from the repository. Updates: sudo zypper update korun" "Körün depodan kuruldu. Güncellemeler: sudo zypper update korun")"
+    fi
   else
     local url
     url="$(asset_url 'x86_64\.rpm$')"
     [ -n "$url" ] || fail "$(t "Paquet .rpm introuvable pour cette version." ".rpm package not found for this version." "Bu sürüm için .rpm paketi bulunamadı.")"
     download "$url" "$TMPDIR/korun.rpm"
     say "$(t "Installation du paquet .rpm…" "Installing the .rpm package…" ".rpm paketi kuruluyor…")"
-    $SUDO dnf install -y "$TMPDIR/korun.rpm"
+    if command -v dnf >/dev/null 2>&1; then
+      $SUDO dnf install -y "$TMPDIR/korun.rpm"
+    else
+      $SUDO zypper --non-interactive --allow-unsigned-rpm install "$TMPDIR/korun.rpm"
+    fi
+    say "$(t "Körün installé." "Körün installed." "Körün kuruldu.")"
+  fi
+  if [ "$SHORTCUT" = "yes" ]; then
+    create_desktop_shortcut "/usr/bin/korun" "/usr/share/icons/hicolor/256x256/apps/korun.png"
+  fi
+}
+
+install_pacman_repo() {
+  say "$(t "Ajout du dépôt Körün signé pour Pacman…" "Adding the signed Körün Pacman repository…" "İmzalı Körün Pacman deposu ekleniyor…")"
+  curl -fsSL "${PAGES_URL}/korun.gpg" -o "$TMPDIR/korun.gpg"
+  $SUDO pacman-key --add "$TMPDIR/korun.gpg"
+  local fpr
+  fpr="$(gpg --show-keys --with-colons "$TMPDIR/korun.gpg" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}' || true)"
+  if [ -n "$fpr" ]; then
+    $SUDO pacman-key --lsign-key "$fpr"
+  fi
+  if ! grep -q '^\[korun\]' /etc/pacman.conf 2>/dev/null; then
+    $SUDO tee -a /etc/pacman.conf >/dev/null <<EOF
+
+[korun]
+SigLevel = Required DatabaseOptional
+Server = ${PAGES_URL}/arch/\$arch
+EOF
+  fi
+  $SUDO pacman -Sy --noconfirm korun
+}
+
+install_pacman() {
+  if repo_ready "${PAGES_URL}/arch/x86_64/korun.db" && repo_ready "${PAGES_URL}/korun.gpg"; then
+    install_pacman_repo
+    say "$(t "Körün installé depuis le dépôt. Mises à jour : sudo pacman -Syu korun" "Körün installed from the repository. Updates: sudo pacman -Syu korun" "Körün depodan kuruldu. Güncellemeler: sudo pacman -Syu korun")"
+  else
+    local url
+    url="$(asset_url 'x86_64\.pkg\.tar\.zst$')"
+    [ -n "$url" ] || fail "$(t "Paquet Arch Linux introuvable pour cette version." "Arch Linux package not found for this version." "Bu sürüm için Arch Linux paketi bulunamadı.")"
+    download "$url" "$TMPDIR/korun.pkg.tar.zst"
+    say "$(t "Installation du paquet Arch Linux…" "Installing the Arch Linux package…" "Arch Linux paketi kuruluyor…")"
+    $SUDO pacman -U --noconfirm "$TMPDIR/korun.pkg.tar.zst"
     say "$(t "Körün installé." "Körün installed." "Körün kuruldu.")"
   fi
   if [ "$SHORTCUT" = "yes" ]; then
@@ -437,12 +500,22 @@ if [ -z "$METHOD" ]; then
       3|source) METHOD="source" ;;
       *) fail "$(t "Choix invalide :" "Invalid choice:" "Geçersiz seçim:") ${choice}" ;;
     esac
-  elif command -v dnf >/dev/null 2>&1; then
-    prompt="$(t "Quel format voulez-vous installer pour Fedora/RHEL et dérivés ?" "Which format do you want to install for Fedora/RHEL and derivatives?" "Fedora/RHEL ve türevleri için hangi biçimi kurmak istiyorsunuz?")"
+  elif command -v dnf >/dev/null 2>&1 || command -v zypper >/dev/null 2>&1; then
+    prompt="$(t "Quel format voulez-vous installer pour Fedora/RHEL/openSUSE et dérivés ?" "Which format do you want to install for Fedora/RHEL/openSUSE and derivatives?" "Fedora/RHEL/openSUSE ve türevleri için hangi biçimi kurmak istiyorsunuz?")"
     opt_rpm="$(t "Paquet .rpm (dépôt signé si disponible)" ".rpm package (signed repository if available)" ".rpm paketi (varsa imzalı depo)")"
     choice="$(read_choice "" "$prompt" "$opt_rpm" "$opt_appimage" "$opt_source")"
     case "$choice" in
       1|rpm) METHOD="rpm" ;;
+      2|appimage) METHOD="appimage" ;;
+      3|source) METHOD="source" ;;
+      *) fail "$(t "Choix invalide :" "Invalid choice:" "Geçersiz seçim:") ${choice}" ;;
+    esac
+  elif command -v pacman >/dev/null 2>&1; then
+    prompt="$(t "Quel format voulez-vous installer pour Arch Linux ?" "Which format do you want to install for Arch Linux?" "Arch Linux için hangi biçimi kurmak istiyorsunuz?")"
+    opt_pacman="$(t "Paquet Arch Linux .pkg.tar.zst (dépôt signé si disponible)" "Arch Linux package .pkg.tar.zst (signed repository if available)" "Arch Linux paketi .pkg.tar.zst (varsa imzalı depo)")"
+    choice="$(read_choice "" "$prompt" "$opt_pacman" "$opt_appimage" "$opt_source")"
+    case "$choice" in
+      1|pacman) METHOD="pacman" ;;
       2|appimage) METHOD="appimage" ;;
       3|source) METHOD="source" ;;
       *) fail "$(t "Choix invalide :" "Invalid choice:" "Geçersiz seçim:") ${choice}" ;;
@@ -463,7 +536,10 @@ case "$METHOD" in
     command -v apt-get >/dev/null 2>&1 || fail "$(t "Le paquet .deb nécessite apt (Debian/Ubuntu)." "The .deb package requires apt (Debian/Ubuntu)." ".deb paketi apt (Debian/Ubuntu) gerektirir.")"
     ;;
   rpm)
-    command -v dnf >/dev/null 2>&1 || fail "$(t "Le paquet .rpm nécessite dnf (Fedora/RHEL)." "The .rpm package requires dnf (Fedora/RHEL)." ".rpm paketi dnf (Fedora/RHEL) gerektirir.")"
+    command -v dnf >/dev/null 2>&1 || command -v zypper >/dev/null 2>&1 || fail "$(t "Le paquet .rpm nécessite dnf ou zypper (Fedora/RHEL/openSUSE)." "The .rpm package requires dnf or zypper (Fedora/RHEL/openSUSE)." ".rpm paketi dnf veya zypper (Fedora/RHEL/openSUSE) gerektirir.")"
+    ;;
+  pacman)
+    command -v pacman >/dev/null 2>&1 || fail "$(t "Le paquet Arch Linux nécessite pacman." "The Arch Linux package requires pacman." "Arch Linux paketi pacman gerektirir.")"
     ;;
   appimage|source) ;;
   *) fail "$(t "Méthode d'installation inconnue :" "Unknown installation method:" "Bilinmeyen kurulum yöntemi:") ${METHOD}" ;;
@@ -506,6 +582,7 @@ resolve_release
 case "$METHOD" in
   deb) install_deb ;;
   rpm) install_rpm ;;
+  pacman) install_pacman ;;
   appimage) install_appimage ;;
   source) install_source ;;
 esac
