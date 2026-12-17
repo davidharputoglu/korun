@@ -7,6 +7,13 @@ void main() {
     expect(NetworkService.looksLikeNetworkPath('//192.168.1.17/Bureau'), isTrue);
     expect(NetworkService.looksLikeNetworkPath('smb://192.168.1.17/Bureau'), isTrue);
     expect(NetworkService.looksLikeNetworkPath('  SMB://serveur/partage  '), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('ftp://ftp.example.org/pub'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('sftp://user@host/home'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('ftps://host/folder'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('webdav://host/dav'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('webdavs://host/dav'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('dav://host/dav'), isTrue);
+    expect(NetworkService.looksLikeNetworkPath('https://example.org'), isFalse);
     expect(NetworkService.looksLikeNetworkPath('/home/david/Bureau'), isFalse);
     expect(NetworkService.looksLikeNetworkPath(r'C:\Windows'), isFalse);
     expect(NetworkService.looksLikeNetworkPath(''), isFalse);

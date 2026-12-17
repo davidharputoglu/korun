@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../../core/i18n/l10n.dart';
+import '../data/services/credential_service.dart';
 import '../data/services/network_service.dart';
 
 class ConnectServerDialog extends StatefulWidget {
@@ -14,21 +15,58 @@ class ConnectServerDialog extends StatefulWidget {
 
 class _ConnectServerDialogState extends State<ConnectServerDialog> {
   final _service = NetworkService();
+  final _savedService = SavedConnectionService();
   final _addressController = TextEditingController();
   final _userController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _nameController = TextEditingController();
+  List<SavedConnection> _saved = const [];
   bool _busy = false;
   bool _showPassword = false;
+  bool _saveConnection = false;
   bool _gvfsMissing = false;
   bool _installingTools = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSaved();
+  }
 
   @override
   void dispose() {
     _addressController.dispose();
     _userController.dispose();
     _passwordController.dispose();
+    _nameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSaved() async {
+    final saved = await _savedService.list();
+    if (!mounted) return;
+    setState(() => _saved = saved);
+  }
+
+  Future<void> _applySaved(SavedConnection connection) async {
+    if (_busy) return;
+    final password = await _savedService.passwordFor(connection);
+    if (!mounted) return;
+    setState(() {
+      _addressController.text = connection.address;
+      _userController.text = connection.username;
+      _passwordController.text = password ?? '';
+      _nameController.text = connection.name;
+      _saveConnection = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _deleteSaved(SavedConnection connection) async {
+    if (_busy) return;
+    await _savedService.remove(connection.name);
+    await _loadSaved();
   }
 
   Future<void> _connect() async {
@@ -40,11 +78,31 @@ class _ConnectServerDialogState extends State<ConnectServerDialog> {
       _gvfsMissing = false;
     });
     try {
+      final username = _userController.text.trim();
+      final password = _passwordController.text;
       final path = await _service.connect(
         address,
-        username: _userController.text,
-        password: _passwordController.text,
+        username: username,
+        password: password,
       );
+      if (_saveConnection) {
+        final name = _nameController.text.trim().isEmpty
+            ? address
+            : _nameController.text.trim();
+        try {
+          await _savedService.save(
+            SavedConnection(
+              name: name,
+              address: address,
+              username: username,
+              savePassword: password.isNotEmpty,
+            ),
+            password,
+          );
+        } catch (_) {
+          // Saving is optional and must not block a successful connection.
+        }
+      }
       if (!mounted) return;
       Navigator.pop(context, path);
     } catch (error) {
@@ -109,12 +167,43 @@ class _ConnectServerDialogState extends State<ConnectServerDialog> {
         ],
       ),
       content: SizedBox(
-        width: 460,
+        width: 480,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_saved.isNotEmpty) ...[
+                Text(
+                  tr(context, 'saved_conn_title'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final connection in _saved)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.history, size: 18),
+                    title: Text(connection.name),
+                    subtitle: Text(
+                      connection.address,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onTap: _busy ? null : () => _applySaved(connection),
+                    trailing: IconButton(
+                      tooltip: tr(context, 'saved_conn_delete'),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      onPressed: _busy
+                          ? null
+                          : () => _deleteSaved(connection),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+              ],
               TextField(
                 controller: _addressController,
                 autofocus: true,
@@ -157,6 +246,37 @@ class _ConnectServerDialogState extends State<ConnectServerDialog> {
                 ),
                 onSubmitted: (_) => _connect(),
               ),
+              const SizedBox(height: 4),
+              CheckboxListTile(
+                value: _saveConnection,
+                onChanged: _busy
+                    ? null
+                    : (value) =>
+                        setState(() => _saveConnection = value ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+                title: Text(tr(context, 'saved_conn_save')),
+              ),
+              if (_saveConnection) ...[
+                TextField(
+                  controller: _nameController,
+                  decoration: InputDecoration(
+                    labelText: tr(context, 'saved_conn_name'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onSubmitted: (_) => _connect(),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tr(context, 'saved_conn_password_saved'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               if (Platform.isLinux) ...[
                 const SizedBox(height: 8),
                 Text(

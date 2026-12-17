@@ -6,6 +6,7 @@ import '../../../core/i18n/l10n.dart';
 import '../../../core/utils/file_utils.dart';
 import '../data/models/file_entry.dart';
 import '../data/services/file_system_service.dart';
+import '../data/services/file_tools_service.dart';
 
 class PropertiesDialog extends StatefulWidget {
   const PropertiesDialog({
@@ -25,6 +26,11 @@ class PropertiesDialog extends StatefulWidget {
 
 class _PropertiesDialogState extends State<PropertiesDialog> {
   int _bits = 0;
+  bool _recursive = false;
+  String _savedOwnerGroup = '';
+  int? _folderSize;
+  bool _sizeLoading = false;
+  late final TextEditingController _ownerController;
   bool _readOnly = false;
   bool _savedReadOnly = false;
   bool _loading = true;
@@ -38,7 +44,30 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
   @override
   void initState() {
     super.initState();
+    _ownerController = TextEditingController();
     _loadPermissions();
+    if (widget.entry.isDir) _loadFolderSize();
+  }
+
+  @override
+  void dispose() {
+    _ownerController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadFolderSize() async {
+    if (!mounted) return;
+    setState(() => _sizeLoading = true);
+    try {
+      final size = await FileToolsService.folderSize(widget.entry.path);
+      if (!mounted) return;
+      setState(() {
+        _folderSize = size;
+        _sizeLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _sizeLoading = false);
+    }
   }
 
   Future<void> _loadPermissions() async {
@@ -50,6 +79,11 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
           _bits = bits;
           _loading = false;
         });
+        final ownerGroup = await widget.fs.ownerGroup(widget.entry.path);
+        if (mounted && ownerGroup.isNotEmpty) {
+          _savedOwnerGroup = ownerGroup;
+          _ownerController.text = ownerGroup;
+        }
       } else if (Platform.isWindows) {
         final readOnly = await widget.fs.isReadOnly(widget.entry.path);
         if (!mounted) return;
@@ -84,7 +118,22 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
       _message = null;
     });
     try {
-      await widget.fs.setPermissionBits(widget.entry.path, _bits);
+      await widget.fs.setPermissionBits(
+        widget.entry.path,
+        _bits,
+        recursive: _recursive,
+      );
+      final ownerGroup = _ownerController.text.trim();
+      if (_isPosix &&
+          ownerGroup.isNotEmpty &&
+          ownerGroup != _savedOwnerGroup) {
+        await widget.fs.setOwnerGroup(
+          widget.entry.path,
+          ownerGroup,
+          recursive: _recursive,
+        );
+        _savedOwnerGroup = ownerGroup;
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -225,6 +274,10 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
               if (!e.isDir)
                 SelectableText(
                   '${tr(context, 'size')} ${formatSize(e.size, Localizations.localeOf(context))}',
+                )
+              else
+                SelectableText(
+                  '${tr(context, 'size')} ${_sizeLoading ? '…' : formatSize(_folderSize ?? 0, Localizations.localeOf(context))}',
                 ),
               SelectableText('${tr(context, 'modified')} ${formatDate(e.modified)}'),
               SelectableText('${tr(context, 'accessed')} ${formatDate(e.accessed)}'),
@@ -309,6 +362,27 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
                     fontFamily: 'monospace',
                     color: scheme.onSurfaceVariant,
                   ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _ownerController,
+                  enabled: !_busy,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: tr(context, 'owner_group'),
+                    hintText: tr(context, 'owner_group_hint'),
+                  ),
+                ),
+                CheckboxListTile(
+                  value: _recursive,
+                  onChanged: _busy
+                      ? null
+                      : (value) =>
+                          setState(() => _recursive = value ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(tr(context, 'recursive')),
                 ),
                 const SizedBox(height: 8),
                 FilledButton.icon(

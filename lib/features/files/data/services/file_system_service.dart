@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../../core/platform/system_helper.dart';
 import '../models/file_entry.dart';
 
 enum SortBy { name, size, date }
@@ -235,16 +236,61 @@ class FileSystemService {
     return stat.mode & 0x1FF;
   }
 
-  Future<void> setPermissionBits(String path, int bits) async {
+  Future<void> setPermissionBits(
+    String path,
+    int bits, {
+    bool recursive = false,
+  }) async {
     if (Platform.isWindows) return;
     final stat = await FileStat.stat(path);
     final special = stat.mode & 0xE00;
     final mode = (special | (bits & 0x1FF)).toRadixString(8);
-    final result = await Process.run('chmod', [mode, path]);
+    final args = <String>[if (recursive) '-R', mode, path];
+    final result = await Process.run('chmod', args);
     if (result.exitCode != 0) {
       final message = '${result.stderr}'.trim();
       throw FileSystemException(
         message.isEmpty ? 'chmod failed' : message,
+        path,
+      );
+    }
+  }
+
+  Future<String> ownerGroup(String path) async {
+    if (!Platform.isLinux && !Platform.isMacOS) return '';
+    final result = await Process.run('stat', ['-c', '%U:%G', path]);
+    if (result.exitCode != 0) return '';
+    return '${result.stdout}'.trim();
+  }
+
+  static String _shellQuote(String value) =>
+      "'${value.replaceAll("'", "'\\''")}'";
+
+  Future<void> setOwnerGroup(
+    String path,
+    String ownerGroup, {
+    bool recursive = false,
+  }) async {
+    if (Platform.isWindows) return;
+    final clean = ownerGroup.trim();
+    if (!RegExp(r'^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$').hasMatch(clean)) {
+      throw FileSystemException('Invalid owner:group', path);
+    }
+    final direct = await Process.run(
+      'chown',
+      [if (recursive) '-R', clean, path],
+    );
+    if (direct.exitCode == 0) return;
+    final script =
+        'chown ${recursive ? '-R ' : ''}${_shellQuote(clean)} ${_shellQuote(path)}';
+    final elevated = await SystemHelper.runElevated(script);
+    if (elevated == null) {
+      throw FileSystemException('pkexec not found', path);
+    }
+    if (elevated.exitCode != 0) {
+      final message = '${elevated.stderr}\n${elevated.stdout}'.trim();
+      throw FileSystemException(
+        message.isEmpty ? 'chown failed' : message,
         path,
       );
     }

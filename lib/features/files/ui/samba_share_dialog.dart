@@ -18,9 +18,13 @@ class SambaShareDialog extends StatefulWidget {
 class _SambaShareDialogState extends State<SambaShareDialog> {
   final _service = SambaService();
   final _nameController = TextEditingController();
+  final _userController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _loading = true;
   bool? _installed;
   bool _readOnly = true;
+  bool _guest = true;
+  bool _showPassword = false;
   bool _busy = false;
   String? _error;
   String? _message;
@@ -38,6 +42,8 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
   @override
   void dispose() {
     _nameController.dispose();
+    _userController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -98,6 +104,14 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
       });
       return;
     }
+    final username = _userController.text.trim();
+    if (!_guest && (username.isEmpty || _passwordController.text.isEmpty)) {
+      setState(() {
+        _error = tr(context, 'samba_auth_required');
+        _message = null;
+      });
+      return;
+    }
     _nameController.text = name;
     setState(() {
       _busy = true;
@@ -109,6 +123,9 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
         widget.folderPath,
         name: name,
         readOnly: _readOnly,
+        guest: _guest,
+        username: _guest ? null : username,
+        password: _guest ? null : _passwordController.text,
       );
       final shares = await _service.listShares();
       String? address;
@@ -229,14 +246,17 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
                         dense: true,
                         title: Text(tr(context, 'samba_read_only')),
                       ),
-                      Text(
-                        tr(context, 'samba_guest'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      CheckboxListTile(
+                        value: _guest,
+                        onChanged: _busy
+                            ? null
+                            : (value) =>
+                                setState(() => _guest = value ?? true),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        dense: true,
+                        title: Text(tr(context, 'samba_guest')),
                       ),
-                      const SizedBox(height: 2),
                       Text(
                         tr(context, 'samba_guest_note'),
                         style: TextStyle(
@@ -244,6 +264,40 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (!_guest) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _userController,
+                          enabled: !_busy,
+                          decoration: InputDecoration(
+                            labelText: tr(context, 'samba_username'),
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _passwordController,
+                          enabled: !_busy,
+                          obscureText: !_showPassword,
+                          decoration: InputDecoration(
+                            labelText: tr(context, 'samba_password'),
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _showPassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 18,
+                              ),
+                              onPressed: () => setState(
+                                () => _showPassword = !_showPassword,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: _busy ? null : _addShare,
@@ -279,7 +333,7 @@ class _SambaShareDialogState extends State<SambaShareDialog> {
                             ),
                             title: Text(share.name),
                             subtitle: Text(
-                              '${share.path}${share.readOnly ? ' · ${tr(context, 'samba_read_only')}' : ''}',
+                              '${share.path}${share.guest ? '' : ' · ${share.user ?? ''}'}${share.readOnly ? ' · ${tr(context, 'samba_read_only')}' : ''}',
                               style: const TextStyle(fontSize: 11.5),
                             ),
                             trailing: IconButton(

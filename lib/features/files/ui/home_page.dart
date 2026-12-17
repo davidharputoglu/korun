@@ -1,13 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/i18n/l10n.dart';
 import '../../../core/platform/platform_service.dart';
+import '../../../core/platform/system_actions.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/update/update_service.dart';
 import '../../otken/ui/otken_dialog.dart';
@@ -19,24 +20,33 @@ import '../../settings/ui/theme_dialog.dart';
 import '../data/models/file_entry.dart';
 import '../data/services/file_search_service.dart';
 import '../data/services/file_system_service.dart';
+import '../data/services/file_operation_service.dart';
 import '../data/services/network_service.dart';
 import '../data/services/trash_service.dart';
 import '../state/pane_controller.dart';
 import 'batch_rename_dialog.dart';
+import 'compare_dialog.dart';
 import 'connect_server_dialog.dart';
 import 'date_editor_dialog.dart';
+import 'duplicates_dialog.dart';
 import 'file_dialogs.dart';
 import 'file_search_dialog.dart';
+import 'hash_dialog.dart';
 import 'network_dialog.dart';
+import 'operation_dialog.dart';
 import 'properties_dialog.dart';
 import 'samba_share_dialog.dart';
 import 'send_to_dialog.dart';
 import 'share_dialog.dart';
+import 'shortcut_dialog.dart';
+import 'text_editor_dialog.dart';
 import 'trash_dialog.dart';
 import 'widgets/file_pane.dart';
+import 'widgets/sidebar.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.initialPath});
+  final String? initialPath;
   @override
   State<HomePage> createState() => _HomePageState();
 }
@@ -45,7 +55,14 @@ class _HomePageState extends State<HomePage> {
   final _fs = FileSystemService();
   final _platform = createPlatformService();
   final _trash = TrashService();
+  final _systemActions = SystemActions();
+  final _fileOps = FileOperationService();
   late final _searchService = FileSearchService(platform: _platform);
+  Timer? _autoTimer;
+  List<VolumeInfo> _volumes = const [];
+  String? _initialSelectPath;
+  bool _sessionRestored = false;
+  bool _sessionReady = false;
   late List<PaneController> _leftTabs;
   late List<PaneController> _rightTabs;
   int _leftTab = 0;
@@ -62,9 +79,258 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _leftTabs = [PaneController(_fs, initialPath: _platform.homePath)];
-    _rightTabs = [PaneController(_fs, initialPath: _platform.homePath)];
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reloadBoth());
+    var leftPath = _platform.homePath;
+    final requested = widget.initialPath?.trim() ?? '';
+    if (requested.isNotEmpty) {
+      var target = requested;
+      if (target.startsWith('file://')) {
+        try {
+          target = Uri.parse(target).toFilePath();
+        } catch (_) {
+          // Keep the raw value.
+        }
+      }
+      if (Directory(target).existsSync()) {
+        leftPath = target;
+      } else if (File(target).existsSync()) {
+        leftPath = p.dirname(target);
+        _initialSelectPath = target;
+      }
+    }
+    _leftTabs = [_makePane(leftPath)];
+    _rightTabs = [_makePane(_platform.homePath)];
+    _autoTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _autoRefreshTick(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_sessionReady) return;
+      await _reloadBoth();
+      if (!mounted) return;
+      await context.read<SettingsController>().addRecent(_left.currentPath);
+      _scheduleSaveSession();
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    super.dispose();
+  }
+
+  PaneController _makePane([String? initialPath]) => PaneController(
+        _fs,
+        initialPath: initialPath,
+        onPathChanged: _onPathChanged,
+      );
+
+  void _onPathChanged(String path) {
+    if (!mounted) return;
+    context.read<SettingsController>().addRecent(path);
+    _scheduleSaveSession();
+  }
+
+  void _scheduleSaveSession() {
+    if (!_sessionRestored || !_sessionReady) return;
+    Future<void>.microtask(() {
+      if (!mounted || !_sessionRestored || !_sessionReady) return;
+      final settings = context.read<SettingsController>();
+      if (!settings.isLoaded) return;
+      settings.saveSession(
+        leftTabs: _leftTabs.map((tab) => tab.currentPath).toList(),
+        rightTabs: _rightTabs.map((tab) => tab.currentPath).toList(),
+        leftTab: _leftTab,
+        rightTab: _rightTab,
+      );
+    });
+  }
+
+  void _restoreSession(SettingsController settings) {
+    if (widget.initialPath?.trim().isNotEmpty ?? false) {
+      _sessionReady = true;
+      return;
+    }
+    final leftPaths = settings.sessionLeftTabs
+        .where((path) => path.trim().isNotEmpty)
+        .toList();
+    final rightPaths = settings.sessionRightTabs
+        .where((path) => path.trim().isNotEmpty)
+        .toList();
+    if (leftPaths.isEmpty && rightPaths.isEmpty) {
+      _sessionReady = true;
+      return;
+    }
+    final leftIndex = settings.sessionLeftTab;
+    final rightIndex = settings.sessionRightTab;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final old = [..._leftTabs, ..._rightTabs];
+      setState(() {
+        if (leftPaths.isNotEmpty) {
+          _leftTabs = [for (final path in leftPaths) _makePane(path)];
+          _leftTab = leftIndex.clamp(0, _leftTabs.length - 1);
+        }
+        if (rightPaths.isNotEmpty) {
+          _rightTabs = [for (final path in rightPaths) _makePane(path)];
+          _rightTab = rightIndex.clamp(0, _rightTabs.length - 1);
+        }
+        _sessionReady = true;
+      });
+      await _reloadBoth();
+      if (!mounted) return;
+      await context.read<SettingsController>().addRecent(_left.currentPath);
+      _scheduleSaveSession();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final controller in old) {
+          controller.dispose();
+        }
+      });
+    });
+  }
+
+  void _autoRefreshTick() {
+    if (!mounted || !_sessionReady) return;
+    final settings = context.read<SettingsController>();
+    if (!settings.autoRefresh) return;
+    final seen = <PaneController>{};
+    for (final tab in [..._leftTabs, ..._rightTabs]) {
+      if (seen.add(tab)) tab.autoRefresh();
+    }
+  }
+
+  Future<void> _loadVolumes() async {
+    final volumes = await _systemActions.listVolumes();
+    if (!mounted) return;
+    setState(() => _volumes = volumes);
+  }
+
+  Future<void> _ejectVolume(VolumeInfo volume) async {
+    final ok = await _systemActions.ejectVolume(volume);
+    if (!mounted) return;
+    await _loadVolumes();
+    if (!mounted) return;
+    if (!ok) _showOperationMessage(tr(context, 'eject_failed'));
+  }
+
+  Future<void> _openTerminal() async {
+    final ok = await _systemActions.openTerminal(_active.currentPath);
+    if (!mounted || ok) return;
+    _showOperationMessage(tr(context, 'terminal_failed'));
+  }
+
+  Future<void> _openHashes(FileEntry entry) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => HashDialog(path: entry.path),
+    );
+  }
+
+  Future<void> _openDuplicateFinder(PaneController pane) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DuplicatesDialog(folderPath: pane.currentPath),
+    );
+    if (mounted) await _reloadBoth();
+  }
+
+  Future<void> _openCompare() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CompareDialog(
+        leftPath: _left.currentPath,
+        rightPath: _right.currentPath,
+      ),
+    );
+    if (mounted) await _reloadBoth();
+  }
+
+  Future<void> _openTextEditor(FileEntry entry) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => TextEditorDialog(path: entry.path),
+    );
+    if (saved == true && mounted) await _reloadBoth();
+  }
+
+  Future<FileOperationResult?> _runFileOperation({
+    required List<String> sources,
+    required String destinationDir,
+    required bool move,
+  }) async {
+    if (sources.isEmpty) return null;
+    final progress = FileOperationProgress();
+    BuildContext? progressContext;
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        progressContext = dialogContext;
+        return OperationProgressDialog(progress: progress);
+      },
+    );
+    await WidgetsBinding.instance.endOfFrame;
+    var applyAll = false;
+    ConflictChoice? applyAllChoice;
+    Future<ConflictChoice> resolver(String source, String destination) async {
+      if (applyAll && applyAllChoice != null) return applyAllChoice!;
+      if (!mounted) return ConflictChoice.cancel;
+      final choice = await showConflictDialog(
+        context,
+        sourcePath: source,
+        destinationPath: destination,
+        applyAll: applyAll,
+        onApplyAllChanged: (value) => applyAll = value,
+      );
+      if (applyAll) applyAllChoice = choice;
+      return choice;
+    }
+
+    FileOperationResult? result;
+    String? error;
+    try {
+      result = move
+          ? await _fileOps.move(
+              sources: sources,
+              destinationDir: destinationDir,
+              progress: progress,
+              resolveConflict: resolver,
+            )
+          : await _fileOps.copy(
+              sources: sources,
+              destinationDir: destinationDir,
+              progress: progress,
+              resolveConflict: resolver,
+            );
+    } catch (failure) {
+      error = '$failure';
+      progress.setError(error);
+    }
+    if (progressContext != null && progressContext!.mounted) {
+      Navigator.of(progressContext!).pop();
+    }
+    await dialogFuture;
+    if (!mounted) return result;
+    await _reloadBoth();
+    if (!mounted) return result;
+    if (error != null) {
+      _showOperationMessage('${tr(context, 'operation_failed')}: $error');
+    } else if (result != null) {
+      if (result.cancelled) {
+        _showOperationMessage(tr(context, 'op_cancelled'));
+      } else if (result.failed > 0) {
+        _showOperationMessage(
+          '${tr(context, 'operation_failed')} '
+          '(${result.completed}/${result.completed + result.failed})\n'
+          '${result.failures.take(3).join('\n')}',
+        );
+      } else if (result.skipped > 0) {
+        _showOperationMessage(
+          '${tr(context, 'op_completed')}: ${result.completed}, '
+          '${tr(context, 'op_skipped')}: ${result.skipped}',
+        );
+      }
+    }
+    return result;
   }
 
   bool get _showHidden => context.read<SettingsController>().showHidden;
@@ -90,6 +356,7 @@ class _HomePageState extends State<HomePage> {
       _leftTab = _rightTab;
       _rightTab = temporaryTab;
     });
+    _scheduleSaveSession();
   }
 
   void _selectTab(int paneIdx, int tabIndex) {
@@ -101,11 +368,12 @@ class _HomePageState extends State<HomePage> {
       }
       _activePane = paneIdx;
     });
+    _scheduleSaveSession();
   }
 
   void _addTab(int paneIdx) {
     final current = _pane(paneIdx);
-    final tab = PaneController(_fs, initialPath: current.currentPath);
+    final tab = _makePane(current.currentPath);
     tab.setViewMode(current.viewMode);
     setState(() {
       if (paneIdx == 0) {
@@ -118,6 +386,7 @@ class _HomePageState extends State<HomePage> {
       _activePane = paneIdx;
     });
     tab.load(showHidden: _showHidden);
+    _scheduleSaveSession();
   }
 
   void _closeTab(int paneIdx, int tabIndex) {
@@ -141,33 +410,40 @@ class _HomePageState extends State<HomePage> {
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+    _scheduleSaveSession();
   }
 
-  void _reloadBoth() {
-    for (final tab in [..._leftTabs, ..._rightTabs]) {
-      tab.load(showHidden: _showHidden);
+  Future<void> _reloadBoth() async {
+    await Future.wait([
+      for (final tab in [..._leftTabs, ..._rightTabs])
+        tab.load(showHidden: _showHidden),
+    ]);
+    if (!mounted) return;
+    final target = _initialSelectPath;
+    if (target != null) {
+      _initialSelectPath = null;
+      for (final tab in [..._leftTabs, ..._rightTabs]) {
+        for (final entry in tab.entries) {
+          if (entry.path == target) {
+            tab.selectOnly(entry);
+            break;
+          }
+        }
+      }
     }
   }
 
   Future<void> _dropFiles(List<String> paths, String destDir) async {
-    final failures = <String>[];
-    var moved = 0;
-    for (final source in paths) {
-      if (p.normalize(p.dirname(source)) == p.normalize(destDir)) continue;
-      try {
-        await _fs.moveEntityUnique(source, destDir);
-        moved++;
-      } catch (error) {
-        failures.add('${p.basename(source)}: $error');
-      }
-    }
-    if (moved > 0) _reloadBoth();
-    if (failures.isNotEmpty) {
-      _showOperationMessage(
-        '${tr(context, 'operation_failed')} ($moved/${paths.length})\n'
-        '${failures.take(3).join('\n')}',
-      );
-    }
+    final dest = p.normalize(destDir);
+    final sources = paths
+        .where((source) => p.normalize(p.dirname(source)) != dest)
+        .toList();
+    if (sources.isEmpty) return;
+    await _runFileOperation(
+      sources: sources,
+      destinationDir: destDir,
+      move: true,
+    );
   }
 
   Future<void> _shareItems(PaneController pane) async {
@@ -426,28 +702,17 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _paste(PaneController pane) async {
     if (_clipPaths.isEmpty) return;
-    final total = _clipPaths.length;
-    final failures = <String>[];
-    var completed = 0;
-    for (final src in _clipPaths) {
-      try {
-        if (_isCut) {
-          await _fs.moveEntity(src, pane.currentPath);
-        } else {
-          await _fs.copyEntity(src, pane.currentPath);
-        }
-        completed++;
-      } catch (error) {
-        failures.add('${p.basename(src)}: $error');
-      }
-    }
-    if (_isCut && failures.isEmpty) _clipPaths = const [];
-    _reloadBoth();
-    if (failures.isNotEmpty) {
-      _showOperationMessage(
-        '${tr(context, 'operation_failed')} ($completed/$total)\n'
-        '${failures.take(3).join('\n')}',
-      );
+    final wasCut = _isCut;
+    final result = await _runFileOperation(
+      sources: List<String>.from(_clipPaths),
+      destinationDir: pane.currentPath,
+      move: wasCut,
+    );
+    if (wasCut &&
+        result != null &&
+        !result.cancelled &&
+        result.failed == 0) {
+      _clipPaths = const [];
     }
   }
 
@@ -604,27 +869,16 @@ class _HomePageState extends State<HomePage> {
         case SendAction.move:
           final destination = choice.path;
           if (destination == null) return;
-          final failures = <String>[];
-          var completed = 0;
-          for (final entry in selected) {
-            try {
-              if (choice.action == SendAction.copy) {
-                await _fs.copyEntityUnique(entry.path, destination);
-              } else {
-                await _fs.moveEntityUnique(entry.path, destination);
-              }
-              completed++;
-            } catch (error) {
-              failures.add('${entry.name}: $error');
-            }
-          }
-          _reloadBoth();
-          _showOperationMessage(
-            failures.isEmpty
-                ? '${tr(context, 'send_completed')} ($completed)'
-                : '${tr(context, 'operation_failed')} ($completed/${selected.length})\n'
-                    '${failures.take(3).join('\n')}',
+          final result = await _runFileOperation(
+            sources: selected.map((entry) => entry.path).toList(),
+            destinationDir: destination,
+            move: choice.action == SendAction.move,
           );
+          if (result != null && result.failed == 0 && !result.cancelled) {
+            _showOperationMessage(
+              '${tr(context, 'send_completed')} (${result.completed})',
+            );
+          }
       }
     } catch (error) {
       _showOperationMessage('${tr(context, 'operation_failed')}: $error');
@@ -667,6 +921,12 @@ class _HomePageState extends State<HomePage> {
         _newFolder(pane);
       case 'props':
         _showPropertiesDialog(entry);
+      case 'hashes':
+        _openHashes(entry);
+      case 'text_editor':
+        _openTextEditor(entry);
+      case 'find_duplicates':
+        _openDuplicateFinder(pane);
       case 'copy_other':
         _clipPaths = pane.selectedEntries.map((e) => e.path).toList();
         _isCut = false;
@@ -676,6 +936,47 @@ class _HomePageState extends State<HomePage> {
         _isCut = true;
         _paste(other);
     }
+  }
+
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings(
+    SettingsController settings,
+  ) {
+    final actions = <String, VoidCallback>{
+      'toggle_hidden': _toggleHidden,
+      'switch_pane': () =>
+          setState(() => _activePane = _activePane == 0 ? 1 : 0),
+      'copy_other': () {
+        if (_active.selected != null) {
+          _onAction(_activePane, 'copy_other', _active.selected!);
+        }
+      },
+      'move_other': () {
+        if (_active.selected != null) {
+          _onAction(_activePane, 'move_other', _active.selected!);
+        }
+      },
+      'rename': () {
+        if (_active.selected != null) {
+          _rename(_active, _active.selected!);
+        }
+      },
+      'delete': () => _delete(_active),
+      'select_all': () => _active.selectAll(),
+      'batch_rename': () => _batchRename(_active),
+      'search': _searchFiles,
+      'new_tab': () => _addTab(_activePane),
+      'close_tab': () => _closeTab(_activePane, _tabIndex(_activePane)),
+      'terminal': _openTerminal,
+    };
+    final bindings = <ShortcutActivator, VoidCallback>{};
+    settings.shortcuts.forEach((action, combo) {
+      final activator = parseShortcut(combo);
+      final callback = actions[action];
+      if (activator != null && callback != null) {
+        bindings[activator] = callback;
+      }
+    });
+    return bindings;
   }
 
   @override
@@ -707,6 +1008,10 @@ class _HomePageState extends State<HomePage> {
         }
       });
     }
+    if (settings.isLoaded && !_sessionRestored) {
+      _sessionRestored = true;
+      _restoreSession(settings);
+    }
     if (settings.isLoaded && !_autoUpdateScheduled) {
       _autoUpdateScheduled = true;
       if (settings.autoUpdate) {
@@ -732,40 +1037,9 @@ class _HomePageState extends State<HomePage> {
       });
     }
     final scheme = Theme.of(context).colorScheme;
+    final showSidebar = MediaQuery.sizeOf(context).width >= 900;
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyH, control: true):
-            _toggleHidden,
-        const SingleActivator(LogicalKeyboardKey.tab): () =>
-            setState(() => _activePane = _activePane == 0 ? 1 : 0),
-        const SingleActivator(LogicalKeyboardKey.f5): () {
-          if (_active.selected != null) {
-            _onAction(_activePane, 'copy_other', _active.selected!);
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.f6): () {
-          if (_active.selected != null) {
-            _onAction(_activePane, 'move_other', _active.selected!);
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.f2): () {
-          if (_active.selected != null) {
-            _rename(_active, _active.selected!);
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.delete): () =>
-            _delete(_active),
-        const SingleActivator(LogicalKeyboardKey.keyA, control: true): () =>
-            _active.selectAll(),
-        const SingleActivator(LogicalKeyboardKey.keyM, control: true): () =>
-            _batchRename(_active),
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _searchFiles,
-        const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
-            _addTab(_activePane),
-        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
-            _closeTab(_activePane, _tabIndex(_activePane)),
-      },
+      bindings: _shortcutBindings(settings),
       child: Focus(
         autofocus: true,
         child: Scaffold(
@@ -845,6 +1119,56 @@ class _HomePageState extends State<HomePage> {
                     context: context, builder: (_) => const ThemeDialog()),
               ),
               PopupMenuButton<String>(
+                tooltip: tr(context, 'tools_menu'),
+                icon: const Icon(Icons.build_outlined),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'terminal':
+                      _openTerminal();
+                    case 'compare':
+                      _openCompare();
+                    case 'duplicates':
+                      _openDuplicateFinder(_active);
+                    case 'hashes':
+                      final selected = _active.selected;
+                      if (selected != null && !selected.isDir) {
+                        _openHashes(selected);
+                      } else {
+                        _showOperationMessage(
+                          tr(context, 'tools_select_file'),
+                        );
+                      }
+                    case 'shortcuts':
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => const ShortcutDialog(),
+                      );
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'terminal',
+                    child: Text(tr(context, 'terminal_here')),
+                  ),
+                  PopupMenuItem(
+                    value: 'compare',
+                    child: Text(tr(context, 'tools_compare')),
+                  ),
+                  PopupMenuItem(
+                    value: 'duplicates',
+                    child: Text(tr(context, 'tools_duplicates')),
+                  ),
+                  PopupMenuItem(
+                    value: 'hashes',
+                    child: Text(tr(context, 'tools_hashes')),
+                  ),
+                  PopupMenuItem(
+                    value: 'shortcuts',
+                    child: Text(tr(context, 'shortcuts_title')),
+                  ),
+                ],
+              ),
+              PopupMenuButton<String>(
                 tooltip: tr(context, 'language_title'),
                 icon: const Icon(Icons.language),
                 onSelected: (code) => settings.setLocale(Locale(code)),
@@ -869,8 +1193,28 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          body: LayoutBuilder(
-            builder: (context, constraints) {
+          body: Row(
+            children: [
+              if (showSidebar)
+                Sidebar(
+                activePath: _active.currentPath,
+                homePath: _platform.homePath,
+                onHome: () => _active.cd(_platform.homePath),
+                onQuickFolder: (folder) => _goQuickFolder(_active, folder),
+                favorites: settings.favoritePaths,
+                onFavoriteSelected: (path) => _active.cd(path),
+                volumes: _volumes,
+                onVolumeSelected: (volume) => _active.cd(volume.path),
+                onEjectVolume: _ejectVolume,
+                onRefreshVolumes: _loadVolumes,
+                recentPaths: settings.recentPaths,
+                onRecentSelected: (path) => _active.cd(path),
+                onClearRecent: settings.clearRecent,
+                onTerminal: _openTerminal,
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
               final previewWidth =
                   constraints.maxWidth < 1100 ? 190.0 : 240.0;
               final leftFiles = Expanded(
@@ -969,6 +1313,9 @@ class _HomePageState extends State<HomePage> {
                 ],
               );
             },
+                ),
+              ),
+            ],
           ),
         ),
       ),

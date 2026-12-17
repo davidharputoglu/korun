@@ -47,25 +47,41 @@ class NetworkException implements Exception {
 class _ParsedAddress {
   const _ParsedAddress({
     required this.server,
+    this.scheme = 'smb',
     this.userInfo,
     this.share,
     this.subPath = const [],
   });
 
+  final String scheme;
   final String server;
   final String? userInfo;
   final String? share;
   final List<String> subPath;
+
+  bool get isSmb => scheme == 'smb';
 }
 
 class NetworkService {
+  static const Set<String> _networkSchemes = {
+    'smb',
+    'ftp',
+    'ftps',
+    'sftp',
+    'dav',
+    'davs',
+    'webdav',
+    'webdavs',
+  };
+
   static bool looksLikeNetworkPath(String raw) {
     final text = raw.trim();
     if (text.isEmpty) return false;
     final lower = text.toLowerCase();
-    return lower.startsWith('smb://') ||
-        text.startsWith(r'\\') ||
-        text.startsWith('//');
+    if (text.startsWith(r'\\') || text.startsWith('//')) return true;
+    final colon = lower.indexOf('://');
+    if (colon <= 0) return false;
+    return _networkSchemes.contains(lower.substring(0, colon));
   }
 
   Future<List<NetworkLocation>> discover() =>
@@ -78,6 +94,14 @@ class NetworkService {
     final parsed = _parseInput(input);
     if (parsed == null) {
       throw const NetworkException('Invalid network address');
+    }
+    if (!parsed.isSmb) {
+      if (Platform.isWindows) {
+        throw const NetworkException(
+          'FTP, SFTP and WebDAV are only supported on Linux.',
+        );
+      }
+      return _openSchemeLinux(parsed);
     }
     if (parsed.share == null) {
       return NetworkOpenResult.server(parsed.server);
@@ -128,11 +152,24 @@ fi
     String? password,
   }) async {
     final parsed = _parseInput(input);
-    if (parsed == null || parsed.share == null) {
+    if (parsed == null) {
       throw const NetworkException('Invalid network address');
     }
     final user = username?.trim() ?? '';
     final secret = password ?? '';
+    if (!parsed.isSmb) {
+      if (Platform.isWindows) {
+        throw const NetworkException(
+          'FTP, SFTP and WebDAV are only supported on Linux.',
+        );
+      }
+      final openResult =
+          await _openSchemeLinux(_withCredentials(parsed, user, secret));
+      return openResult.path!;
+    }
+    if (parsed.share == null) {
+      throw const NetworkException('Invalid network address');
+    }
     if (Platform.isWindows) {
       if (user.isNotEmpty || secret.isNotEmpty) {
         final sharePath = '\\\\${parsed.server}\\${parsed.share}';
@@ -157,16 +194,26 @@ fi
       final openResult = await _openWindows(parsed);
       return openResult.path!;
     }
-    final withUser = user.isEmpty
-        ? parsed
-        : _ParsedAddress(
-            server: parsed.server,
-            userInfo: secret.isEmpty ? user : '$user:$secret',
-            share: parsed.share,
-            subPath: parsed.subPath,
-          );
-    final openResult = await _openLinux(withUser);
+    final openResult = await _openLinux(_withCredentials(parsed, user, secret));
     return openResult.path!;
+  }
+
+  _ParsedAddress _withCredentials(
+    _ParsedAddress parsed,
+    String user,
+    String secret,
+  ) {
+    if (user.isEmpty && secret.isEmpty) return parsed;
+    final info = user.isEmpty
+        ? parsed.userInfo
+        : (secret.isEmpty ? user : '$user:$secret');
+    return _ParsedAddress(
+      scheme: parsed.scheme,
+      server: parsed.server,
+      userInfo: info,
+      share: parsed.share,
+      subPath: parsed.subPath,
+    );
   }
 
   _ParsedAddress? _parseInput(String raw) {
@@ -175,16 +222,27 @@ fi
     String? userInfo;
     String? server;
     String? share;
+    var scheme = 'smb';
     var rest = <String>[];
-    if (text.toLowerCase().startsWith('smb://')) {
-      final uri = Uri.tryParse(text);
-      if (uri == null || uri.host.isEmpty) return null;
-      userInfo = uri.userInfo.isEmpty ? null : uri.userInfo;
+
+    final uri = Uri.tryParse(text);
+    if (uri != null && uri.hasScheme) {
+      final rawScheme = uri.scheme.toLowerCase();
+      if (!_networkSchemes.contains(rawScheme)) return null;
+      scheme = rawScheme == 'webdav'
+          ? 'dav'
+          : (rawScheme == 'webdavs' ? 'davs' : rawScheme);
+      if (uri.host.isEmpty) return null;
       server = uri.host;
+      userInfo = uri.userInfo.isEmpty ? null : uri.userInfo;
       final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-      if (segments.isNotEmpty) {
-        share = segments.first;
-        rest = segments.sublist(1);
+      if (scheme == 'smb') {
+        if (segments.isNotEmpty) {
+          share = segments.first;
+          rest = segments.sublist(1);
+        }
+      } else {
+        rest = segments;
       }
     } else if (text.startsWith(r'\\') || text.startsWith('//')) {
       final parts = text
@@ -199,7 +257,8 @@ fi
       }
     } else {
       final normalized = text.replaceAll('\\', '/');
-      if (normalized.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
+      if (normalized.startsWith('/') ||
+          RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
         return null;
       }
       final parts = normalized.split('/').where((s) => s.isNotEmpty).toList();
@@ -210,6 +269,7 @@ fi
         rest = parts.sublist(2);
       }
     }
+    if (server == null) return null;
     final at = server.indexOf('@');
     if (at >= 0) {
       if (userInfo == null) userInfo = server.substring(0, at);
@@ -217,6 +277,7 @@ fi
     }
     if (server.isEmpty) return null;
     return _ParsedAddress(
+      scheme: scheme,
       server: server,
       userInfo: userInfo,
       share: share,
@@ -275,6 +336,88 @@ fi
     } catch (_) {
       return null;
     }
+  }
+
+  Future<String?> _findSchemeMount(
+    _ParsedAddress parsed,
+    Set<String> previous,
+  ) async {
+    final hostLower = parsed.server.toLowerCase();
+    final prefix = '${parsed.scheme}:';
+    final candidates = <String>[];
+    final fresh = <String>[];
+    for (final root in await _gvfsRoots()) {
+      try {
+        await for (final entity in Directory(root).list(followLinks: false)) {
+          if (entity is! Directory) continue;
+          final name = p.basename(entity.path);
+          if (!name.startsWith(prefix)) continue;
+          final host = RegExp(r'(?:^|,)host=([^,]+)')
+              .firstMatch(name)
+              ?.group(1)
+              ?.toLowerCase();
+          if (host == hostLower) {
+            candidates.add(entity.path);
+          } else if (!previous.contains(entity.path)) {
+            fresh.add(entity.path);
+          }
+        }
+      } catch (_) {
+        // Ignore unreadable GVFS roots.
+      }
+    }
+    if (candidates.isNotEmpty) return candidates.first;
+    if (fresh.isNotEmpty) return fresh.first;
+    return null;
+  }
+
+  Future<Set<String>> _gvfsDirectoryPaths() async {
+    final paths = <String>{};
+    for (final root in await _gvfsRoots()) {
+      try {
+        await for (final entity in Directory(root).list(followLinks: false)) {
+          if (entity is Directory) paths.add(entity.path);
+        }
+      } catch (_) {
+        // Ignore unreadable GVFS roots.
+      }
+    }
+    return paths;
+  }
+
+  Future<NetworkOpenResult> _openSchemeLinux(_ParsedAddress parsed) async {
+    final previous = await _gvfsDirectoryPaths();
+    var mountPath = await _findSchemeMount(parsed, const <String>{});
+    if (mountPath == null) {
+      final uri = Uri(
+        scheme: parsed.scheme,
+        host: parsed.server,
+        userInfo: parsed.userInfo ?? '',
+        pathSegments: parsed.subPath,
+      ).toString();
+      final result =
+          await _run('gio', ['mount', uri], timeout: const Duration(seconds: 20));
+      if (result == null) {
+        throw const NetworkException('gio not found', gvfsMissing: true);
+      }
+      mountPath = await _findSchemeMount(parsed, previous);
+      if (mountPath == null) {
+        final message = '${result.stderr}'.trim().isNotEmpty
+            ? '${result.stderr}'.trim()
+            : '${result.stdout}'.trim();
+        throw NetworkException(
+          message.isEmpty
+              ? 'Mount failed: ${parsed.scheme}://${parsed.server}'
+              : message,
+        );
+      }
+    }
+    final fullPath =
+        parsed.subPath.isEmpty ? mountPath : p.joinAll([mountPath, ...parsed.subPath]);
+    if (!await Directory(fullPath).exists()) {
+      throw NetworkException('Folder not found: $fullPath');
+    }
+    return NetworkOpenResult.path(fullPath);
   }
 
   // ---------- Linux (GVFS / SMB) ----------

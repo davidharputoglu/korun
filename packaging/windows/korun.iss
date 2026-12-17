@@ -29,5 +29,16 @@ Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ign
 Name: "{group}\Körün"; Filename: "{app}\korun.exe"
 Name: "{autodesktop}\Körün"; Filename: "{app}\korun.exe"; Tasks: desktopicon
 
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Korun.Open"; ValueType: string; ValueName: ""; ValueData: "Ouvrir dans Körün"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Korun.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\korun.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Korun.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\korun.exe"" ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Korun.Open"; ValueType: string; ValueName: ""; ValueData: "Ouvrir dans Körün"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Korun.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\korun.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Korun.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\korun.exe"" ""%V"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\*\shell\Korun.OpenFile"; ValueType: string; ValueName: ""; ValueData: "Ouvrir dans Körün"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\*\shell\Korun.OpenFile"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\korun.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\*\shell\Korun.OpenFile\command"; ValueType: string; ValueName: ""; ValueData: """{app}\korun.exe"" ""%1"""; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\korun.exe"; Description: "Launch Körün"; Flags: postinstall nowait skipifsilent

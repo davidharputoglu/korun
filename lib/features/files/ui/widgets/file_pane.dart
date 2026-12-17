@@ -151,6 +151,21 @@ class _FilePaneState extends State<FilePane> {
         PopupMenuItem(value: 'cut', child: Text(tr(context, 'cut'))),
         PopupMenuItem(value: 'paste', child: Text(tr(context, 'paste'))),
         PopupMenuItem(value: 'send_to', child: Text(tr(context, 'send_to'))),
+        if (!entry.isDir)
+          PopupMenuItem(
+            value: 'hashes',
+            child: Text(tr(context, 'tools_hashes')),
+          ),
+        if (!entry.isDir)
+          PopupMenuItem(
+            value: 'text_editor',
+            child: Text(tr(context, 'tools_editor')),
+          ),
+        if (entry.isDir)
+          PopupMenuItem(
+            value: 'find_duplicates',
+            child: Text(tr(context, 'tools_duplicates')),
+          ),
         PopupMenuItem(value: 'share', child: Text(tr(context, 'share'))),
         if (Platform.isLinux && entry.isDir)
           PopupMenuItem(

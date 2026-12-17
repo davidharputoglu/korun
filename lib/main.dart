@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,10 +11,16 @@ void main(List<String> args) async {
     return;
   }
   WidgetsFlutterBinding.ensureInitialized();
+  String? initialPath;
+  for (final arg in args) {
+    if (arg.trim().isEmpty || arg.startsWith('-')) continue;
+    initialPath = arg;
+    break;
+  }
   runApp(
     ChangeNotifierProvider(
       create: (_) => SettingsController()..load(),
-      child: const KorunApp(),
+      child: KorunApp(initialPath: initialPath),
     ),
   );
 }

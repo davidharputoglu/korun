@@ -180,7 +180,7 @@ Environment variables can skip questions: `KORUN_LANG=fr|en|tr`,
 To install a specific version:
 
 ```sh
-KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.1 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Signed APT, DNF, Zypper and Pacman repositories
@@ -251,7 +251,7 @@ publishes them when a `v*` tag is pushed, and adds `SHA256SUMS` and `install.sh`
 
 - **Debian / Ubuntu and derivatives:** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL / openSUSE and derivatives:** `korun-<version>-1.x86_64.rpm` (for
-example `korun-0.8.0-1.x86_64.rpm` in release v0.8.0).
+example `korun-0.8.1-1.x86_64.rpm` in release v0.8.1).
 - **Arch Linux:** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Other Linux distributions:** portable `korun-<version>-x86_64.AppImage` or
 `korun-linux-x64.tar.gz`, or compile from source.
@@ -513,7 +513,7 @@ Des variables d’environnement permettent de passer les questions :
 Pour installer une version précise :
 
 ```sh
-KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.1 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Dépôts APT, DNF, Zypper et Pacman signés
@@ -585,7 +585,7 @@ publie les paquets lorsqu’un tag `v*` est poussé, avec `SHA256SUMS` et
 
 - **Debian / Ubuntu et dérivés :** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL / openSUSE et dérivés :** `korun-<version>-1.x86_64.rpm` (par exemple
-`korun-0.8.0-1.x86_64.rpm` dans la release v0.8.0).
+`korun-0.8.1-1.x86_64.rpm` dans la release v0.8.1).
 - **Arch Linux :** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Autres distributions Linux :** `korun-<version>-x86_64.AppImage` ou
 `korun-linux-x64.tar.gz`, ou compilation depuis les sources.
@@ -845,7 +845,7 @@ Soruları atlamak için ortam değişkenleri:
 Belirli bir sürüm için:
 
 ```sh
-KORUN_VERSION=0.8.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.8.1 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### İmzalı APT, DNF, Zypper ve Pacman depoları
@@ -917,7 +917,7 @@ dosyalarını ekler.
 
 - **Debian / Ubuntu ve türevleri:** `korun_<version>_amd64.deb`.
 - **Fedora / RHEL / openSUSE ve türevleri:** `korun-<version>-1.x86_64.rpm` (örneğin
-v0.8.0 sürümünde `korun-0.8.0-1.x86_64.rpm`).
+v0.8.1 sürümünde `korun-0.8.1-1.x86_64.rpm`).
 - **Arch Linux:** `korun-<version>-1-x86_64.pkg.tar.zst`.
 - **Diğer Linux dağıtımları:** taşınabilir `korun-<version>-x86_64.AppImage`
 veya `korun-linux-x64.tar.gz` ya da kaynaktan derleme.

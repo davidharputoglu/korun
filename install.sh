@@ -3,7 +3,7 @@
 # Usage: curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 # Optional environment variables (skip the matching question):
 #   KORUN_LANG=fr|en|tr                     installer language
-#   KORUN_VERSION=0.8.0                     install a specific release
+#   KORUN_VERSION=0.8.1                     install a specific release
 #   KORUN_INSTALL_METHOD=deb|rpm|pacman|appimage|source
 #   KORUN_INSTALL_DIR=/custom/path          AppImage / source install folder
 #   KORUN_DESKTOP_SHORTCUT=yes|no           create a desktop shortcut

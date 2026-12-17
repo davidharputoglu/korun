@@ -54,7 +54,29 @@ class SettingsController extends ChangeNotifier {
   bool _useTrash = true;
   List<String> _favoritePaths = [];
   bool _showFirstUseGuide = true;
+  bool _autoRefresh = true;
+  List<String> _recentPaths = [];
+  Map<String, String> _shortcuts = {...defaultShortcuts};
+  List<String> _sessionLeftTabs = [];
+  List<String> _sessionRightTabs = [];
+  int _sessionLeftTab = 0;
+  int _sessionRightTab = 0;
   bool _isLoaded = false;
+
+  static const Map<String, String> defaultShortcuts = {
+    'toggle_hidden': 'ctrl+h',
+    'switch_pane': 'tab',
+    'copy_other': 'f5',
+    'move_other': 'f6',
+    'rename': 'f2',
+    'delete': 'delete',
+    'select_all': 'ctrl+a',
+    'batch_rename': 'ctrl+m',
+    'search': 'ctrl+f',
+    'new_tab': 'ctrl+t',
+    'close_tab': 'ctrl+w',
+    'terminal': 'ctrl+alt+t',
+  };
 
   AppThemeMode get mode => _mode;
   Color get accent => _accent;
@@ -77,6 +99,13 @@ class SettingsController extends ChangeNotifier {
   bool isFavorite(String path) => _favoritePaths.contains(path);
   bool get showFirstUseGuide => _showFirstUseGuide;
   bool get isLoaded => _isLoaded;
+  bool get autoRefresh => _autoRefresh;
+  List<String> get recentPaths => List.unmodifiable(_recentPaths);
+  Map<String, String> get shortcuts => Map.unmodifiable(_shortcuts);
+  List<String> get sessionLeftTabs => List.unmodifiable(_sessionLeftTabs);
+  List<String> get sessionRightTabs => List.unmodifiable(_sessionRightTabs);
+  int get sessionLeftTab => _sessionLeftTab;
+  int get sessionRightTab => _sessionRightTab;
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -127,6 +156,29 @@ class SettingsController extends ChangeNotifier {
     _useTrash = p.getBool('useTrash') ?? true;
     _favoritePaths = List<String>.from(p.getStringList('favoritePaths') ?? const []);
     _showFirstUseGuide = p.getBool('showFirstUseGuide') ?? true;
+    _autoRefresh = p.getBool('autoRefresh') ?? true;
+    _recentPaths = List<String>.from(p.getStringList('recentPaths') ?? const []);
+    final savedShortcuts = p.getString('shortcuts');
+    if (savedShortcuts != null && savedShortcuts.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(savedShortcuts);
+        if (decoded is Map) {
+          final merged = {...defaultShortcuts};
+          decoded.forEach((key, value) {
+            if (key is String && value is String) {
+              merged[key] = value;
+            }
+          });
+          _shortcuts = merged;
+        }
+      } catch (_) {
+        _shortcuts = {...defaultShortcuts};
+      }
+    }
+    _sessionLeftTabs = List<String>.from(p.getStringList('session.leftTabs') ?? const []);
+    _sessionRightTabs = List<String>.from(p.getStringList('session.rightTabs') ?? const []);
+    _sessionLeftTab = p.getInt('session.leftTab') ?? 0;
+    _sessionRightTab = p.getInt('session.rightTab') ?? 0;
     _isLoaded = true;
     notifyListeners();
   }
@@ -233,6 +285,57 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _persist();
   }
+  Future<void> setAutoRefresh(bool value) async {
+    _autoRefresh = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> addRecent(String path) async {
+    final clean = path.trim();
+    if (clean.isEmpty) return;
+    _recentPaths.remove(clean);
+    _recentPaths.insert(0, clean);
+    if (_recentPaths.length > 20) {
+      _recentPaths = _recentPaths.sublist(0, 20);
+    }
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> clearRecent() async {
+    if (_recentPaths.isEmpty) return;
+    _recentPaths = [];
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setShortcut(String action, String combo) async {
+    final clean = combo.trim().toLowerCase();
+    if (clean.isEmpty || action.isEmpty) return;
+    _shortcuts.forEach((key, value) {
+      if (key != action && value == clean) {
+        _shortcuts[key] = '';
+      }
+    });
+    _shortcuts[action] = clean;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> resetShortcuts() async {
+    _shortcuts = {...defaultShortcuts};
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> saveSession({
+    required List<String> leftTabs,
+    required List<String> rightTabs,
+    required int leftTab,
+    required int rightTab,
+  }) async {
+    _sessionLeftTabs = List<String>.from(leftTabs);
+    _sessionRightTabs = List<String>.from(rightTabs);
+    _sessionLeftTab = leftTab;
+    _sessionRightTab = rightTab;
+    await _persist();
+  }
 
   Future<void> _apply({required String id, required Color color, required AppThemeMode mode}) async {
     _activeThemeId = id; _accent = color; _mode = mode;
@@ -267,6 +370,13 @@ class SettingsController extends ChangeNotifier {
     await p.setBool('useTrash', _useTrash);
     await p.setStringList('favoritePaths', _favoritePaths);
     await p.setBool('showFirstUseGuide', _showFirstUseGuide);
+    await p.setBool('autoRefresh', _autoRefresh);
+    await p.setStringList('recentPaths', _recentPaths);
+    await p.setString('shortcuts', jsonEncode(_shortcuts));
+    await p.setStringList('session.leftTabs', _sessionLeftTabs);
+    await p.setStringList('session.rightTabs', _sessionRightTabs);
+    await p.setInt('session.leftTab', _sessionLeftTab);
+    await p.setInt('session.rightTab', _sessionRightTab);
   }
 
   ThemeData buildTheme() {

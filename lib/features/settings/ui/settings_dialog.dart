@@ -78,6 +78,13 @@ class SettingsDialog extends StatelessWidget {
                 value: s.useTrash,
                 onChanged: s.setUseTrash,
               ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(context, 'auto_refresh')),
+                value: s.autoRefresh,
+                onChanged: s.setAutoRefresh,
+              ),
               const SizedBox(height: 6),
               DropdownButtonFormField<ViewMode>(
                 value: s.defaultViewMode,

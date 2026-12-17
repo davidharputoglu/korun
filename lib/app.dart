@@ -26,7 +26,8 @@ class _MaterialFallbackDelegate
 }
 
 class KorunApp extends StatelessWidget {
-  const KorunApp({super.key});
+  const KorunApp({super.key, this.initialPath});
+  final String? initialPath;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +44,7 @@ class KorunApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
         _MaterialFallbackDelegate(),
       ],
-      home: const HomePage(),
+      home: HomePage(initialPath: initialPath),
     );
   }
 }

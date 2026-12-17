@@ -14,15 +14,26 @@ void main() {
 [Public]
    path = /srv/public share
    read only = no
+
+[Protected]
+   path = /srv/protected
+   read only = no
+   guest ok = no
+   valid users = alice
 ''';
     final shares = SambaService.parseConfig(content);
-    expect(shares.length, 2);
+    expect(shares.length, 3);
     expect(shares[0].name, 'Documents');
     expect(shares[0].path, '/home/user/Documents');
     expect(shares[0].readOnly, isTrue);
+    expect(shares[0].guest, isTrue);
     expect(shares[1].name, 'Public');
     expect(shares[1].path, '/srv/public share');
     expect(shares[1].readOnly, isFalse);
+    expect(shares[2].name, 'Protected');
+    expect(shares[2].readOnly, isFalse);
+    expect(shares[2].guest, isFalse);
+    expect(shares[2].user, 'alice');
   });
 
   test('sanitizes share names', () {

@@ -5,12 +5,13 @@ import '../data/models/file_entry.dart';
 import '../data/services/file_system_service.dart';
 
 class PaneController extends ChangeNotifier {
-  PaneController(this._fs, {String? initialPath})
+  PaneController(this._fs, {String? initialPath, this.onPathChanged})
       : _current = initialPath ?? '/' {
     _history.add(_current);
   }
 
   final FileSystemService _fs;
+  final void Function(String path)? onPathChanged;
   String _current;
   final List<String> _history = [];
   int _historyIndex = 0;
@@ -76,6 +77,7 @@ class PaneController extends ChangeNotifier {
     _current = path;
     _selected = null;
     _selection.clear();
+    onPathChanged?.call(_current);
     await load();
   }
 
@@ -87,6 +89,7 @@ class PaneController extends ChangeNotifier {
     _current = _history[_historyIndex];
     _selected = null;
     _selection.clear();
+    onPathChanged?.call(_current);
     await load();
   }
 
@@ -96,6 +99,7 @@ class PaneController extends ChangeNotifier {
     _current = _history[_historyIndex];
     _selected = null;
     _selection.clear();
+    onPathChanged?.call(_current);
     await load();
   }
 
@@ -122,6 +126,33 @@ class PaneController extends ChangeNotifier {
   }
 
   Future<void> refresh() => load();
+
+  /// Reloads the folder quietly and keeps the current selection when possible.
+  Future<void> autoRefresh() async {
+    if (_loading) return;
+    final path = _current;
+    final token = _loadToken;
+    try {
+      final entries = await _fs.listDirectory(
+        path,
+        showHidden: _showHidden,
+        sortBy: _sortBy,
+        ascending: _ascending,
+      );
+      if (path != _current || token != _loadToken) return;
+      final selectedPath = _selected?.path;
+      _entries = entries;
+      _error = null;
+      final valid = entries.map((e) => e.path).toSet();
+      _selection.removeWhere((item) => !valid.contains(item));
+      _selected = selectedPath == null
+          ? null
+          : entries.where((e) => e.path == selectedPath).firstOrNull;
+      notifyListeners();
+    } catch (_) {
+      // Keep the current view when a background refresh fails.
+    }
+  }
 
   // ---------- Sélection ----------
   void selectOnly(FileEntry e) {
