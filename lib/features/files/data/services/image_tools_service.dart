@@ -44,6 +44,7 @@ class ImageConversionOptions {
     this.width,
     this.height,
     this.keepAspectRatio = true,
+    this.rotationQuarterTurns = 0,
     this.format = ImageOutputFormat.keep,
     this.quality = 90,
   });
@@ -51,10 +52,12 @@ class ImageConversionOptions {
   final int? width;
   final int? height;
   final bool keepAspectRatio;
+  final int rotationQuarterTurns;
   final ImageOutputFormat format;
   final int quality;
 
   bool get resizes => width != null || height != null;
+  bool get rotates => rotationQuarterTurns % 4 != 0;
 }
 
 class ImageToolsService {
@@ -139,6 +142,7 @@ class ImageToolsService {
     int? width,
     int? height,
     bool keepAspectRatio = true,
+    int rotationQuarterTurns = 0,
     required String format,
     int quality = 90,
   }) {
@@ -148,6 +152,7 @@ class ImageToolsService {
         width,
         height,
         keepAspectRatio,
+        rotationQuarterTurns,
         format,
         quality,
       ),
@@ -159,6 +164,7 @@ class ImageToolsService {
     int? width,
     int? height,
     bool keepAspectRatio,
+    int rotationQuarterTurns,
     String format,
     int quality,
   ) {
@@ -167,6 +173,14 @@ class ImageToolsService {
       throw const FormatException('Unsupported or invalid image');
     }
     var image = img.bakeOrientation(decoded);
+    final turns = rotationQuarterTurns % 4;
+    if (turns != 0) {
+      image = img.copyRotate(
+        image,
+        angle: turns * 90,
+        interpolation: img.Interpolation.nearest,
+      );
+    }
     var targetWidth = width;
     var targetHeight = height;
     if (targetWidth != null && targetWidth <= 0) targetWidth = null;
@@ -245,7 +259,9 @@ class ImageToolsService {
         ? ''
         : options.resizes
             ? '_resized'
-            : '_converted';
+            : options.rotates
+                ? '_rotated'
+                : '_converted';
     final originalBase = p.basenameWithoutExtension(sourcePath);
     final outputPath = await _uniqueOutputPath(
       outputDir,
@@ -257,6 +273,7 @@ class ImageToolsService {
       width: options.width,
       height: options.height,
       keepAspectRatio: options.keepAspectRatio,
+      rotationQuarterTurns: options.rotationQuarterTurns,
       format: formatKey,
       quality: options.quality,
     );

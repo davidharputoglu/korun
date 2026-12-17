@@ -42,6 +42,26 @@ void main() {
       expect(converted.width, 100);
       expect(converted.height, 50);
 
+      final small = img.Image(width: 2, height: 1);
+      small.setPixelRgb(0, 0, 255, 0, 0);
+      small.setPixelRgb(1, 0, 0, 0, 255);
+      final rotatePath = p.join(dir.path, 'rotate.png');
+      await File(rotatePath).writeAsBytes(img.encodePng(small));
+      final outputRotated = await ImageToolsService.processFile(
+        rotatePath,
+        outputDir: dir.path,
+        options: const ImageConversionOptions(
+          rotationQuarterTurns: 1,
+          format: ImageOutputFormat.keep,
+        ),
+      );
+      expect(p.basename(outputRotated), 'rotate_rotated.png');
+      final rotated = img.decodeImage(await File(outputRotated).readAsBytes())!;
+      expect(rotated.width, 1);
+      expect(rotated.height, 2);
+      expect(rotated.getPixel(0, 0).r, greaterThan(200));
+      expect(rotated.getPixel(0, 1).b, greaterThan(200));
+
       final listed = await ImageToolsService.listImages(dir.path);
       expect(listed, contains(sourcePath));
       expect(ImageToolsService.isImagePath('/tmp/photo.JPEG'), isTrue);

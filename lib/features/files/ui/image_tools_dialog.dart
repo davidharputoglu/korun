@@ -27,6 +27,7 @@ class _ImageToolsDialogState extends State<ImageToolsDialog> {
   bool _useSelection = false;
   bool _recursive = false;
   bool _keepAspect = true;
+  int _rotationQuarterTurns = 0;
   bool _scanning = true;
   bool _busy = false;
   bool _cancelRequested = false;
@@ -100,7 +101,8 @@ class _ImageToolsDialogState extends State<ImageToolsDialog> {
     final format = _format;
     final resizes = width != null || height != null;
     final converts = format != ImageOutputFormat.keep;
-    if (!resizes && !converts) {
+    final rotates = _rotationQuarterTurns % 4 != 0;
+    if (!resizes && !converts && !rotates) {
       setState(() {
         _error = tr(context, 'image_tools_need_action');
         _result = null;
@@ -113,6 +115,7 @@ class _ImageToolsDialogState extends State<ImageToolsDialog> {
       width: width,
       height: height,
       keepAspectRatio: _keepAspect,
+      rotationQuarterTurns: _rotationQuarterTurns,
       format: format,
       quality: _quality.round(),
     );
@@ -326,6 +329,32 @@ class _ImageToolsDialogState extends State<ImageToolsDialog> {
               ),
               Text(
                 tr(context, 'image_tools_size_hint'),
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                tr(context, 'image_tools_rotation'),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('0°')),
+                  ButtonSegment(value: 1, label: Text('90°')),
+                  ButtonSegment(value: 2, label: Text('180°')),
+                  ButtonSegment(value: 3, label: Text('270°')),
+                ],
+                selected: {_rotationQuarterTurns},
+                onSelectionChanged: busy
+                    ? null
+                    : (selection) => setState(
+                          () => _rotationQuarterTurns = selection.first,
+                        ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                tr(context, 'image_tools_rotation_hint'),
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
