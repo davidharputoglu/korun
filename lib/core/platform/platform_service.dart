@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
+import 'package:win32/win32.dart';
 
 enum QuickFolder { desktop, downloads, videos, pictures, documents, music }
 
@@ -26,6 +28,26 @@ abstract class PlatformService {
   bool isHidden(String path);
   Future<void> openExternal(String path);
   List<String> get snapshotRoots;
+
+  /// Lists the available system snapshots (read-only views).
+  Future<List<String>> listSnapshots();
+}
+
+Future<List<String>> _listSnapshotRoots(List<String> roots) async {
+  final found = <String>[];
+  for (final root in roots) {
+    try {
+      final directory = Directory(root);
+      if (!await directory.exists()) continue;
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is Directory) found.add(entity.path);
+      }
+    } on FileSystemException {
+      // Ignore roots that cannot be read (permissions, missing volume).
+    }
+  }
+  found.sort();
+  return found;
 }
 
 class LinuxService implements PlatformService {
@@ -101,6 +123,9 @@ class LinuxService implements PlatformService {
 
   @override
   List<String> get snapshotRoots => ['/.snapshots', '/timeshift/snapshots'];
+
+  @override
+  Future<List<String>> listSnapshots() => _listSnapshotRoots(snapshotRoots);
 }
 
 class WindowsService implements PlatformService {
@@ -230,7 +255,22 @@ foreach (\$path in \$paths) { \$null = \$message.Attachments.Add([string]\$path)
   }
 
   @override
-  bool isHidden(String path) => false; // TODO: win32 GetFileAttributes
+  bool isHidden(String path) {
+    if (path.isEmpty) return false;
+    if (!Platform.isWindows) return p.basename(path).startsWith('.');
+    final nativePath = path.toNativeUtf16();
+    try {
+      final attributes = GetFileAttributes(nativePath);
+      if (attributes == 0xFFFFFFFF) {
+        return p.basename(path).startsWith('.');
+      }
+      return attributes & FILE_ATTRIBUTE_HIDDEN != 0;
+    } catch (_) {
+      return p.basename(path).startsWith('.');
+    } finally {
+      calloc.free(nativePath);
+    }
+  }
 
   @override
   Future<void> openExternal(String path) => Process.start(
@@ -238,7 +278,33 @@ foreach (\$path in \$paths) { \$null = \$message.Attachments.Add([string]\$path)
   );
 
   @override
-  List<String> get snapshotRoots => const []; // TODO: VSS
+  List<String> get snapshotRoots => const [];
+
+  /// Volume Shadow Copy snapshots are exposed as device paths
+  /// (`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN`) and not as a folder.
+  /// Reading the list requires administrator rights; otherwise it is empty.
+  @override
+  Future<List<String>> listSnapshots() async {
+    const script = r'Get-CimInstance Win32_ShadowCopy '
+        r'| Sort-Object InstallDate '
+        r'| ForEach-Object { $_.DeviceObject }';
+    try {
+      final result = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', script],
+      ).timeout(const Duration(seconds: 15));
+      if (result.exitCode != 0) return const [];
+      final snapshots = '${result.stdout}'
+          .split(RegExp(r'\r?\n'))
+          .map((line) => line.trim())
+          .where((line) => line.startsWith(r'\\?\GLOBALROOT\'))
+          .toList()
+        ..sort();
+      return snapshots;
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 String _defaultDirectoryName(QuickFolder folder) => switch (folder) {

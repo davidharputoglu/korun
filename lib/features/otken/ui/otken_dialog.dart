@@ -24,17 +24,9 @@ class _OtkenDialogState extends State<OtkenDialog> {
     _detect();
   }
 
-  void _detect() {
-    final found = <String>[];
-    for (final root in createPlatformService().snapshotRoots) {
-      final dir = Directory(root);
-      if (!dir.existsSync()) continue;
-      try {
-        for (final e in dir.listSync()) {
-          if (e is Directory) found.add(e.path);
-        }
-      } catch (_) {}
-    }
+  void _detect() async {
+    final found = await createPlatformService().listSnapshots();
+    if (!mounted) return;
     setState(() => _snapshots = found);
   }
 

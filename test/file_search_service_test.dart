@@ -34,6 +34,9 @@ class _TestPlatform implements PlatformService {
 
   @override
   List<String> get snapshotRoots => const [];
+
+  @override
+  Future<List<String>> listSnapshots() async => const [];
 }
 
 void main() {

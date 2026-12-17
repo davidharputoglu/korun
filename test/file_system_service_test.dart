@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive.dart' hide ArchiveFormat;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:korun/features/files/data/services/file_system_service.dart';
 import 'package:path/path.dart' as p;
