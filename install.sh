@@ -266,7 +266,7 @@ install_apt_repo() {
   say "$(t "Ajout du dépôt Korün signé pour APT…" "Adding the signed Körün APT repository…" "İmzalı Körün APT deposu ekleniyor…")"
   $SUDO install -d -m 0755 /etc/apt/keyrings
   curl -fsSL "${PAGES_URL}/korun-apt.gpg" | $SUDO tee /etc/apt/keyrings/korun.gpg >/dev/null
-  echo "deb [signed-by=/etc/apt/keyrings/korun.gpg] ${PAGES_URL}/debian stable main" |
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/korun.gpg] ${PAGES_URL}/debian stable main" |
     $SUDO tee /etc/apt/sources.list.d/korun.list >/dev/null
   $SUDO apt-get update || true
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y korun

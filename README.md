@@ -192,7 +192,7 @@ automatically. Manual setup:
 # Debian / Ubuntu
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun-apt.gpg | sudo tee /etc/apt/keyrings/korun.gpg >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
 sudo apt update && sudo apt install korun
 
 # Fedora
@@ -525,7 +525,7 @@ automatiquement. Installation manuelle :
 # Debian / Ubuntu
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun-apt.gpg | sudo tee /etc/apt/keyrings/korun.gpg >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
 sudo apt update && sudo apt install korun
 
 # Fedora
@@ -857,7 +857,7 @@ kurulum:
 # Debian / Ubuntu
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/korun-apt.gpg | sudo tee /etc/apt/keyrings/korun.gpg >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/korun.gpg] https://raw.githubusercontent.com/davidharputoglu/korun/gh-pages/debian stable main" | sudo tee /etc/apt/sources.list.d/korun.list
 sudo apt update && sudo apt install korun
 
 # Fedora
