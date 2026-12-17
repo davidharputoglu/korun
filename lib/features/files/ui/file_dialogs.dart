@@ -296,12 +296,16 @@ Future<String?> askNewFolder(BuildContext context) => showDialog<String>(
       },
     );
 
-Future<bool> confirmDelete(BuildContext context, String name) async {
+Future<bool> confirmDelete(
+  BuildContext context,
+  String name, {
+  String messageKey = 'confirm_delete_msg',
+}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(tr(context, 'confirm_delete')),
-      content: Text('${tr(context, 'confirm_delete_msg')}\n$name'),
+      content: Text('${tr(context, messageKey)}\n$name'),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),

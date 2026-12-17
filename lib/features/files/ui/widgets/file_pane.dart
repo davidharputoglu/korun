@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../../core/i18n/l10n.dart';
 import '../../../../core/platform/platform_service.dart';
@@ -57,6 +58,16 @@ class FilePane extends StatefulWidget {
     required this.onNewFolder,
     required this.onQuickFolder,
     required this.locale,
+    required this.tabs,
+    required this.activeTab,
+    required this.onTabSelected,
+    required this.onAddTab,
+    required this.onCloseTab,
+    required this.favorites,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.onFavoriteSelected,
+    required this.onDropFiles,
   });
 
   final PaneController controller;
@@ -67,6 +78,16 @@ class FilePane extends StatefulWidget {
   final VoidCallback onNewFolder;
   final ValueChanged<QuickFolder> onQuickFolder;
   final Locale locale;
+  final List<PaneController> tabs;
+  final int activeTab;
+  final ValueChanged<int> onTabSelected;
+  final VoidCallback onAddTab;
+  final ValueChanged<int> onCloseTab;
+  final List<String> favorites;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+  final ValueChanged<String> onFavoriteSelected;
+  final void Function(List<String> paths, String destDir) onDropFiles;
 
   @override
   State<FilePane> createState() => _FilePaneState();
@@ -81,6 +102,16 @@ class _FilePaneState extends State<FilePane> {
     super.initState();
     _pathCtl.text = widget.controller.currentPath;
     widget.controller.addListener(_syncPath);
+  }
+
+  @override
+  void didUpdateWidget(covariant FilePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncPath);
+      widget.controller.addListener(_syncPath);
+      _pathCtl.text = widget.controller.currentPath;
+    }
   }
 
   @override
@@ -148,12 +179,104 @@ class _FilePaneState extends State<FilePane> {
     });
   }
 
+  List<String> _dragPaths(FileEntry entry) {
+    final selection = widget.controller.selection;
+    if (selection.contains(entry.path) && selection.length > 1) {
+      return selection.toList();
+    }
+    return [entry.path];
+  }
+
+  bool _canDrop(List<String> paths, String destDir) {
+    final dest = p.normalize(destDir);
+    for (final src in paths) {
+      final normalized = p.normalize(src);
+      if (normalized == dest) return false;
+      if (p.normalize(p.dirname(src)) == dest) return false;
+      if (p.isWithin(normalized, dest)) return false;
+    }
+    return true;
+  }
+
+  Widget _dragFeedback(
+    BuildContext context,
+    FileEntry entry,
+    int count,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.inverseSurface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              iconForEntry(entry).icon,
+              size: 16,
+              color: scheme.onInverseSurface,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              count > 1 ? '$count' : entry.name,
+              style: TextStyle(fontSize: 12, color: scheme.onInverseSurface),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _wrapDrag(
+    BuildContext context,
+    FileEntry entry,
+    Widget child,
+  ) {
+    final paths = _dragPaths(entry);
+    return Draggable<List<String>>(
+      data: paths,
+      feedback: _dragFeedback(context, entry, paths.length),
+      childWhenDragging: Opacity(opacity: 0.35, child: child),
+      child: child,
+    );
+  }
+
+  Widget _wrapDropTarget({
+    required BuildContext context,
+    required String destDir,
+    required Widget child,
+  }) {
+    return DragTarget<List<String>>(
+      onWillAcceptWithDetails: (details) => _canDrop(details.data, destDir),
+      onAcceptWithDetails: (details) =>
+          widget.onDropFiles(details.data, destDir),
+      builder: (context, candidates, rejected) {
+        final scheme = Theme.of(context).colorScheme;
+        final hovering = candidates.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            color: hovering
+                ? scheme.primary.withOpacity(0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+
   Widget _tile(BuildContext context, FileEntry entry) {
     final selected = widget.controller.selection.contains(entry.path);
     final primary = widget.controller.selected?.path == entry.path;
     final ic = iconForEntry(entry);
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
+    final tile = GestureDetector(
       onTap: () {
         widget.onActivate();
         final kb = HardwareKeyboard.instance;
@@ -178,13 +301,23 @@ class _FilePaneState extends State<FilePane> {
         _showMenu(context, d.globalPosition, entry);
       },
       child: Container(
-        color: primary
-            ? scheme.primary.withOpacity(0.25)
-            : (selected ? scheme.primary.withOpacity(0.12) : null),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: primary
+              ? scheme.primary.withOpacity(0.16)
+              : (selected ? scheme.primary.withOpacity(0.08) : null),
+          borderRadius: BorderRadius.circular(8),
+        ),
         child: Row(
           children: [
-            Icon(ic.icon, size: 20, color: entry.isHidden ? Colors.grey : ic.color),
+            Icon(
+              ic.icon,
+              size: 20,
+              color: entry.isHidden
+                  ? scheme.onSurfaceVariant.withOpacity(0.5)
+                  : ic.color,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -192,8 +325,11 @@ class _FilePaneState extends State<FilePane> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: entry.isHidden ? Colors.grey : null,
-                  fontWeight: entry.isDir ? FontWeight.bold : null,
+                  fontSize: 13,
+                  color: entry.isHidden
+                      ? scheme.onSurfaceVariant.withOpacity(0.55)
+                      : scheme.onSurface,
+                  fontWeight: entry.isDir ? FontWeight.w600 : null,
                 ),
               ),
             ),
@@ -202,18 +338,27 @@ class _FilePaneState extends State<FilePane> {
                 width: 70,
                 child: Text(formatSize(entry.size, widget.locale),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 11)),
+                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
               ),
             SizedBox(
               width: 110,
               child: Text(formatDate(entry.modified),
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 11)),
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
             ),
           ],
         ),
       ),
     );
+    final draggable = _wrapDrag(context, entry, tile);
+    if (entry.isDir) {
+      return _wrapDropTarget(
+        context: context,
+        destDir: entry.path,
+        child: draggable,
+      );
+    }
+    return draggable;
   }
 
   Widget _gridItem(BuildContext context, FileEntry entry) {
@@ -221,7 +366,7 @@ class _FilePaneState extends State<FilePane> {
     final primary = widget.controller.selected?.path == entry.path;
     final ic = iconForEntry(entry);
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
+    final item = GestureDetector(
       onTap: () {
         widget.onActivate();
         final kb = HardwareKeyboard.instance;
@@ -249,14 +394,25 @@ class _FilePaneState extends State<FilePane> {
         margin: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: primary
-              ? scheme.primary.withOpacity(0.25)
-              : (selected ? scheme.primary.withOpacity(0.12) : scheme.surfaceContainerHighest.withOpacity(0.3)),
-          borderRadius: BorderRadius.circular(8),
+              ? scheme.primary.withOpacity(0.18)
+              : (selected
+                  ? scheme.primary.withOpacity(0.08)
+                  : scheme.surfaceContainerHigh.withOpacity(0.55)),
+          borderRadius: BorderRadius.circular(10),
+          border: primary
+              ? Border.all(color: scheme.primary.withOpacity(0.55))
+              : Border.all(color: scheme.outlineVariant.withOpacity(0.5)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(ic.icon, size: 40, color: entry.isHidden ? Colors.grey : ic.color),
+            Icon(
+              ic.icon,
+              size: 40,
+              color: entry.isHidden
+                  ? scheme.onSurfaceVariant.withOpacity(0.5)
+                  : ic.color,
+            ),
             const SizedBox(height: 6),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -265,13 +421,27 @@ class _FilePaneState extends State<FilePane> {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: entry.isHidden ? Colors.grey : null),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: entry.isHidden
+                      ? scheme.onSurfaceVariant.withOpacity(0.55)
+                      : scheme.onSurface,
+                ),
               ),
             ),
           ],
         ),
       ),
     );
+    final draggable = _wrapDrag(context, entry, item);
+    if (entry.isDir) {
+      return _wrapDropTarget(
+        context: context,
+        destDir: entry.path,
+        child: draggable,
+      );
+    }
+    return draggable;
   }
 
   Widget _compactButton({
@@ -326,25 +496,80 @@ class _FilePaneState extends State<FilePane> {
           style: const TextStyle(fontSize: 12),
           decoration: InputDecoration(
             isDense: true,
-            prefixIcon: PopupMenuButton<QuickFolder>(
+            prefixIcon: PopupMenuButton<Object>(
               tooltip: tr(context, 'quick_folders'),
               padding: EdgeInsets.zero,
               icon: const Icon(Icons.folder_special, size: 18),
-              onSelected: widget.onQuickFolder,
-              itemBuilder: (context) => [
-                for (final folder in QuickFolder.values)
-                  PopupMenuItem(
-                    value: folder,
-                    child: Row(
-                      children: [
-                        Icon(_quickFolderIcon(folder), size: 18),
-                        const SizedBox(width: 8),
-                        Text(tr(context, folder.localizationKey)),
-                      ],
+              onSelected: (value) {
+                if (value is QuickFolder) {
+                  widget.onQuickFolder(value);
+                } else if (value is String) {
+                  widget.onFavoriteSelected(value);
+                }
+              },
+              itemBuilder: (context) {
+                final scheme = Theme.of(context).colorScheme;
+                return [
+                  for (final folder in QuickFolder.values)
+                    PopupMenuItem<Object>(
+                      value: folder,
+                      child: Row(
+                        children: [
+                          Icon(_quickFolderIcon(folder), size: 18),
+                          const SizedBox(width: 8),
+                          Text(tr(context, folder.localizationKey)),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                  if (widget.favorites.isNotEmpty) ...[
+                    const PopupMenuDivider(),
+                    PopupMenuItem<Object>(
+                      enabled: false,
+                      height: 28,
+                      child: Text(
+                        tr(context, 'favorites'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    for (final path in widget.favorites)
+                      PopupMenuItem<Object>(
+                        value: path,
+                        child: Row(
+                          children: [
+                            Icon(Icons.star, size: 16, color: scheme.primary),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                p.basename(path).isEmpty
+                                    ? path
+                                    : p.basename(path),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ];
+              },
             ),
+            suffixIcon: IconButton(
+              tooltip: tr(
+                context,
+                widget.isFavorite ? 'remove_favorite' : 'add_favorite',
+              ),
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              icon: Icon(
+                widget.isFavorite ? Icons.star : Icons.star_border,
+              ),
+              onPressed: widget.onToggleFavorite,
+            ),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 32, minHeight: 32),
             prefixIconConstraints:
                 const BoxConstraints(minWidth: 32, minHeight: 32),
             contentPadding:
@@ -352,6 +577,7 @@ class _FilePaneState extends State<FilePane> {
             border: const OutlineInputBorder(),
           ),
           onSubmitted: (value) => controller.cd(value),
+          onTap: widget.onActivate,
         ),
       );
 
@@ -422,65 +648,185 @@ class _FilePaneState extends State<FilePane> {
         },
       );
 
+  Widget _tabsBar(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge(widget.tabs),
+        builder: (context, _) {
+          final scheme = Theme.of(context).colorScheme;
+          return Container(
+            height: 34,
+            color: scheme.surfaceContainer,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (var i = 0; i < widget.tabs.length; i++)
+                        _tabChip(context, i, widget.tabs[i]),
+                    ],
+                  ),
+                ),
+                _compactButton(
+                  tooltip: tr(context, 'new_tab'),
+                  icon: Icons.add,
+                  onPressed: widget.onAddTab,
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+  Widget _tabChip(BuildContext context, int index, PaneController controller) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = index == widget.activeTab;
+    final title = p.basename(controller.currentPath);
+    return InkWell(
+      onTap: () => widget.onTabSelected(index),
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 72, maxWidth: 170),
+        height: 34,
+        padding: const EdgeInsets.only(left: 9, right: 4),
+        decoration: BoxDecoration(
+          color: active ? scheme.surfaceContainerLow : Colors.transparent,
+          border: Border(
+            bottom: BorderSide(
+              color: active ? scheme.primary : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.folder_outlined,
+              size: 14,
+              color: active ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                title.isEmpty ? controller.currentPath : title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
+            ),
+            if (widget.tabs.length > 1)
+              InkWell(
+                onTap: () => widget.onCloseTab(index),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Tooltip(
+                    message: tr(context, 'close_tab'),
+                    child: Icon(Icons.close, size: 13, color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final c = widget.controller;
     return Container(
+      margin: const EdgeInsets.all(6),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: widget.active ? scheme.primary : Colors.transparent,
-          width: 2,
+          color: widget.active
+              ? scheme.primary.withOpacity(0.65)
+              : scheme.outlineVariant.withOpacity(0.7),
+          width: widget.active ? 1.5 : 1,
         ),
       ),
       child: Column(
         children: [
+          _tabsBar(context),
+          const Divider(height: 1),
           Container(
-            color: scheme.surfaceContainerHighest
-                .withOpacity(widget.active ? 0.6 : 0.25),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            color: widget.active
+                ? scheme.primary.withOpacity(0.08)
+                : scheme.surfaceContainerHigh,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: _toolbar(context, c),
           ),
           const Divider(height: 1),
           Expanded(
-            child: ListenableBuilder(
-              listenable: c,
-              builder: (context, _) {
-                if (c.loading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
+            child: _wrapDropTarget(
+              context: context,
+              destDir: c.currentPath,
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) {
+                  if (c.loading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-                if (c.error != null) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: SelectableText(
-                        '${tr(context, 'folder_access_failed')}\n${c.error}',
-                        textAlign: TextAlign.center,
+                  if (c.error != null) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SelectableText(
+                          '${tr(context, 'folder_access_failed')}\n${c.error}',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                    ),
-                  );
-                }
-                if (c.entries.isEmpty) {
-                  return const Center(child: Icon(Icons.folder_open, size: 48));
-                }
-                if (c.viewMode == ViewMode.grid) {
-                  return GridView.builder(
-                    padding: const EdgeInsets.all(4),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 1.0,
-                    ),
+                    );
+                  }
+                  if (c.entries.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.folder_open,
+                            size: 40,
+                            color: scheme.outline,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            tr(context, 'empty'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  if (c.viewMode == ViewMode.grid) {
+                    return GridView.builder(
+                      padding: const EdgeInsets.all(4),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: 1.0,
+                      ),
+                      itemCount: c.entries.length,
+                      itemBuilder: (context, i) =>
+                          _gridItem(context, c.entries[i]),
+                    );
+                  }
+                  return ListView.builder(
                     itemCount: c.entries.length,
-                    itemBuilder: (context, i) => _gridItem(context, c.entries[i]),
+                    itemBuilder: (context, i) => _tile(context, c.entries[i]),
                   );
-                }
-                return ListView.builder(
-                  itemCount: c.entries.length,
-                  itemBuilder: (context, i) => _tile(context, c.entries[i]),
-                );
-              },
+                },
+              ),
             ),
           ),
             ListenableBuilder(
@@ -496,7 +842,7 @@ class _FilePaneState extends State<FilePane> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),

@@ -1,0 +1,94 @@
+name: Publish Signed Linux Repository
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "${GPG_PRIVATE_KEY}" ]; then
+            echo "::error::Secret GPG_PRIVATE_KEY is missing. Create it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg dpkg-dev apt-utils createrepo-c rpm
+
+      - name: Download release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p incoming
+          if [ -z "${TAG}" ]; then
+            TAG="$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)"
+          fi
+          gh release download "${TAG}" --pattern 'korun_*.deb' --pattern 'korun-*.rpm' --dir incoming
+          ls -lh incoming
+
+      - name: Import signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
+          test -n "${KEY_ID}"
+          echo "KEY_ID=${KEY_ID}" >> "${GITHUB_ENV}"
+
+      - name: Build signed APT repository
+        run: |
+          set -euo pipefail
+          mkdir -p public/debian/pool/main/k/korun public/debian/dists/stable/main/binary-amd64
+          cp incoming/korun_*.deb public/debian/pool/main/k/korun/
+          cd public/debian
+          apt-ftparchive packages pool > dists/stable/main/binary-amd64/Packages
+          gzip -kf dists/stable/main/binary-amd64/Packages
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin=Korun \
+            -o APT::FTPArchive::Release::Label=Korun \
+            -o APT::FTPArchive::Release::Suite=stable \
+            -o APT::FTPArchive::Release::Codename=stable \
+            -o APT::FTPArchive::Release::Architectures=amd64 \
+            -o APT::FTPArchive::Release::Components=main \
+            release dists/stable > dists/stable/Release
+          gpg --batch --yes --local-user "${KEY_ID}" --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg --batch --yes --local-user "${KEY_ID}" --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
+
+      - name: Build signed RPM repository
+        run: |
+          set -euo pipefail
+          mkdir -p public/rpm/x86_64
+          cp incoming/korun-*.rpm public/rpm/x86_64/
+          rpm --define "_gpg_name ${KEY_ID}" --addsign public/rpm/x86_64/*.rpm
+          createrepo_c public/rpm/x86_64
+          gpg --batch --yes --local-user "${KEY_ID}" --armor --detach-sign -o public/rpm/x86_64/repodata/repomd.xml.asc public/rpm/x86_64/repodata/repomd.xml
+
+      - name: Export public key
+        run: |
+          gpg --batch --armor --export "${KEY_ID}" > public/korun.gpg
+          head -n 1 public/korun.gpg
+
+      - name: Publish to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public
+          publish_branch: gh-pages
+          force_orphan: true
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
+          commit_message: "Publish signed Körün packages"

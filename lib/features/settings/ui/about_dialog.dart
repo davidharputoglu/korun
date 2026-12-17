@@ -1,12 +1,11 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/i18n/l10n.dart';
+import '../../../core/settings/settings_controller.dart';
+import '../../../core/update/update_service.dart';
 import 'license_translation.dart';
 
 const _mitLicenseText = '''
@@ -326,41 +325,57 @@ class KorunAboutDialog extends StatefulWidget {
 }
 
 class _KorunAboutDialogState extends State<KorunAboutDialog> {
-  bool _autoUpdate = true;
   bool _checking = false;
+  double? _progress;
 
-  @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance()
-        .then((p) => setState(() => _autoUpdate = p.getBool('autoUpdate') ?? true));
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   Future<void> _checkUpdate() async {
-    setState(() => _checking = true);
+    setState(() {
+      _checking = true;
+      _progress = null;
+    });
     try {
-      final client = HttpClient()..userAgent = 'KorunApp/${AppInfo.version}';
-      final req = await client.getUrl(
-          Uri.parse('https://api.github.com/repos/${AppInfo.repo}/releases/latest'));
-      final res = await req.close();
-      if (res.statusCode == 200) {
-        final json = jsonDecode(await res.transform(utf8.decoder).join());
-        final tag = (json['tag_name'] ?? '').toString().replaceAll('v', '');
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tag.isNotEmpty && tag != AppInfo.version
-                ? tr(context, 'update_found')
-                : 'OK (${AppInfo.version})'),
-          ),
-        );
+      final info = await UpdateService.instance.checkForUpdate();
+      if (!mounted) return;
+      if (info == null) {
+        _showMessage('${tr(context, 'up_to_date')} (${AppInfo.version})');
+        return;
       }
-    } catch (_) {}
-    if (mounted) setState(() => _checking = false);
+      if (!info.canSelfInstall) {
+        _showMessage(tr(context, 'update_package_hint'));
+        return;
+      }
+      setState(() => _progress = 0);
+      await UpdateService.instance.downloadAndInstall(
+        info,
+        onProgress: (value) {
+          if (mounted) setState(() => _progress = value);
+        },
+      );
+      _showMessage(
+        '${tr(context, 'update_installed_restart')} (${info.version})',
+      );
+    } catch (_) {
+      _showMessage(tr(context, 'update_failed'));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _progress = null;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsController>();
     return AlertDialog(
       title: Row(
         children: [
@@ -387,15 +402,12 @@ class _KorunAboutDialogState extends State<KorunAboutDialog> {
               const Divider(),
               SwitchListTile(
                 dense: true,
+                contentPadding: EdgeInsets.zero,
                 title: Text(tr(context, 'auto_update')),
-                value: _autoUpdate,
-                onChanged: (v) async {
-                  setState(() => _autoUpdate = v);
-                  final p = await SharedPreferences.getInstance();
-                  await p.setBool('autoUpdate', v);
-                },
+                value: settings.autoUpdate,
+                onChanged: settings.setAutoUpdate,
               ),
-              ElevatedButton.icon(
+              FilledButton.icon(
                 onPressed: _checking ? null : _checkUpdate,
                 icon: _checking
                     ? const SizedBox(
@@ -403,8 +415,16 @@ class _KorunAboutDialogState extends State<KorunAboutDialog> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.system_update_alt, size: 18),
-                label: Text(tr(context, 'check_update')),
+                label: Text(
+                  _checking && _progress != null
+                      ? '${tr(context, 'update_downloading')} ${(100 * (_progress ?? 0)).round()} %'
+                      : tr(context, 'check_update'),
+                ),
               ),
+              if (_checking && _progress != null) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: _progress),
+              ],
               const SizedBox(height: 4),
               TextButton.icon(
                 onPressed: () => showKorunLicenses(context),

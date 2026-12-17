@@ -158,6 +158,9 @@ jobs:
       - name: List artifacts
         run: ls -la artifacts
 
+      - name: Generate checksums
+        run: (cd artifacts && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}

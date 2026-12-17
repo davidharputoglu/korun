@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/i18n/l10n.dart';
 import '../../../core/settings/settings_controller.dart';
+import '../../files/data/services/file_system_service.dart';
 import 'about_dialog.dart';
 import 'guide_dialog.dart';
 import 'theme_dialog.dart';
@@ -12,19 +13,39 @@ class SettingsDialog extends StatelessWidget {
 
   final VoidCallback onShowHiddenChanged;
 
+  List<DropdownMenuItem<PreviewPosition>> _previewPositionItems(
+    BuildContext context,
+  ) =>
+      [
+        DropdownMenuItem(
+          value: PreviewPosition.left,
+          child: Text(tr(context, 'preview_position_left')),
+        ),
+        DropdownMenuItem(
+          value: PreviewPosition.right,
+          child: Text(tr(context, 'preview_position_right')),
+        ),
+        DropdownMenuItem(
+          value: PreviewPosition.hidden,
+          child: Text(tr(context, 'preview_position_hidden')),
+        ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsController>();
     return AlertDialog(
       title: Text(tr(context, 'settings')),
       content: SizedBox(
-        width: 380,
+        width: 400,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SwitchListTile(
                 dense: true,
+                contentPadding: EdgeInsets.zero,
                 title: Text(tr(context, 'show_hidden')),
                 value: s.showHidden,
                 onChanged: (_) async {
@@ -34,18 +55,122 @@ class SettingsDialog extends StatelessWidget {
               ),
               SwitchListTile(
                 dense: true,
-                title: Text(tr(context, 'left_preview')),
-                value: s.showLeftPreview,
-                onChanged: s.setShowLeftPreview,
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(context, 'show_left_pane')),
+                value: s.showLeftPane,
+                onChanged: (!s.showRightPane && s.showLeftPane)
+                    ? null
+                    : s.setShowLeftPane,
               ),
               SwitchListTile(
                 dense: true,
-                title: Text(tr(context, 'right_preview')),
-                value: s.showRightPreview,
-                onChanged: s.setShowRightPreview,
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(context, 'show_right_pane')),
+                value: s.showRightPane,
+                onChanged: (!s.showLeftPane && s.showRightPane)
+                    ? null
+                    : s.setShowRightPane,
               ),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<ViewMode>(
+                value: s.defaultViewMode,
+                decoration: InputDecoration(
+                  labelText: tr(context, 'default_view'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: ViewMode.list,
+                    child: Text(tr(context, 'view_list')),
+                  ),
+                  DropdownMenuItem(
+                    value: ViewMode.grid,
+                    child: Text(tr(context, 'view_grid')),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) s.setDefaultViewMode(value);
+                },
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<SortBy>(
+                value: s.defaultSortBy,
+                decoration: InputDecoration(
+                  labelText: tr(context, 'default_sort'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: SortBy.name,
+                    child: Text(tr(context, 'sort_name')),
+                  ),
+                  DropdownMenuItem(
+                    value: SortBy.size,
+                    child: Text(tr(context, 'sort_size')),
+                  ),
+                  DropdownMenuItem(
+                    value: SortBy.date,
+                    child: Text(tr(context, 'sort_date')),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) s.setDefaultSortBy(value);
+                },
+              ),
+              const SizedBox(height: 4),
               SwitchListTile(
                 dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(context, 'sort_ascending')),
+                value: s.defaultSortAscending,
+                onChanged: s.setDefaultSortAscending,
+              ),
+              const Divider(height: 20),
+              DropdownButtonFormField<PreviewLayout>(
+                value: s.previewLayout,
+                decoration: InputDecoration(
+                  labelText: tr(context, 'preview_layout'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: PreviewLayout.separate,
+                    child: Text(tr(context, 'preview_layout_separate')),
+                  ),
+                  DropdownMenuItem(
+                    value: PreviewLayout.shared,
+                    child: Text(tr(context, 'preview_layout_shared')),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) s.setPreviewLayout(value);
+                },
+              ),
+              if (s.previewLayout == PreviewLayout.separate) ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<PreviewPosition>(
+                  value: s.leftPreviewPosition,
+                  decoration: InputDecoration(
+                    labelText: tr(context, 'left_preview_position'),
+                  ),
+                  items: _previewPositionItems(context),
+                  onChanged: (value) {
+                    if (value != null) s.setLeftPreviewPosition(value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<PreviewPosition>(
+                  value: s.rightPreviewPosition,
+                  decoration: InputDecoration(
+                    labelText: tr(context, 'right_preview_position'),
+                  ),
+                  items: _previewPositionItems(context),
+                  onChanged: (value) {
+                    if (value != null) s.setRightPreviewPosition(value);
+                  },
+                ),
+              ],
+              const Divider(height: 20),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
                 title: Text(tr(context, 'otken_title')),
                 value: s.otkenEnabled,
                 onChanged: s.setOtkenEnabled,

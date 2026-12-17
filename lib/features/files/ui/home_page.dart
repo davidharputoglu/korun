@@ -9,6 +9,7 @@ import '../../../core/app_info.dart';
 import '../../../core/i18n/l10n.dart';
 import '../../../core/platform/platform_service.dart';
 import '../../../core/settings/settings_controller.dart';
+import '../../../core/update/update_service.dart';
 import '../../otken/ui/otken_dialog.dart';
 import '../../preview/ui/preview_panel.dart';
 import '../../settings/ui/about_dialog.dart';
@@ -18,12 +19,14 @@ import '../../settings/ui/theme_dialog.dart';
 import '../data/models/file_entry.dart';
 import '../data/services/file_search_service.dart';
 import '../data/services/file_system_service.dart';
+import '../data/services/trash_service.dart';
 import '../state/pane_controller.dart';
 import 'batch_rename_dialog.dart';
 import 'date_editor_dialog.dart';
 import 'file_dialogs.dart';
 import 'file_search_dialog.dart';
 import 'send_to_dialog.dart';
+import 'trash_dialog.dart';
 import 'widgets/file_pane.dart';
 
 class HomePage extends StatefulWidget {
@@ -35,29 +38,138 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _fs = FileSystemService();
   final _platform = createPlatformService();
+  final _trash = TrashService();
   late final _searchService = FileSearchService(platform: _platform);
-  late final PaneController _left;
-  late final PaneController _right;
+  late List<PaneController> _leftTabs;
+  late List<PaneController> _rightTabs;
+  int _leftTab = 0;
+  int _rightTab = 0;
   int _activePane = 0;
   List<String> _clipPaths = const [];
   bool _isCut = false;
   bool _firstGuideScheduled = false;
+  bool _autoUpdateScheduled = false;
+  ViewMode? _appliedViewMode;
+  SortBy? _appliedSortBy;
+  bool? _appliedSortAscending;
 
   @override
   void initState() {
     super.initState();
-    _left = PaneController(_fs, initialPath: _platform.homePath);
-    _right = PaneController(_fs, initialPath: _platform.homePath);
+    _leftTabs = [PaneController(_fs, initialPath: _platform.homePath)];
+    _rightTabs = [PaneController(_fs, initialPath: _platform.homePath)];
     WidgetsBinding.instance.addPostFrameCallback((_) => _reloadBoth());
   }
 
   bool get _showHidden => context.read<SettingsController>().showHidden;
+  PaneController get _left => _leftTabs[_leftTab];
+  PaneController get _right => _rightTabs[_rightTab];
   PaneController _pane(int i) => i == 0 ? _left : _right;
-  PaneController get _active => _pane(_activePane);
+  int _tabIndex(int paneIdx) => paneIdx == 0 ? _leftTab : _rightTab;
+  List<PaneController> _tabsFor(int paneIdx) =>
+      paneIdx == 0 ? _leftTabs : _rightTabs;
+  PaneController get _active {
+    final settings = context.read<SettingsController>();
+    if (_activePane == 0 && !settings.showLeftPane) return _right;
+    if (_activePane == 1 && !settings.showRightPane) return _left;
+    return _pane(_activePane);
+  }
+
+  void _swapPanes() {
+    setState(() {
+      final temporaryTabs = _leftTabs;
+      _leftTabs = _rightTabs;
+      _rightTabs = temporaryTabs;
+      final temporaryTab = _leftTab;
+      _leftTab = _rightTab;
+      _rightTab = temporaryTab;
+    });
+  }
+
+  void _selectTab(int paneIdx, int tabIndex) {
+    setState(() {
+      if (paneIdx == 0) {
+        _leftTab = tabIndex;
+      } else {
+        _rightTab = tabIndex;
+      }
+      _activePane = paneIdx;
+    });
+  }
+
+  void _addTab(int paneIdx) {
+    final current = _pane(paneIdx);
+    final tab = PaneController(_fs, initialPath: current.currentPath);
+    tab.setViewMode(current.viewMode);
+    setState(() {
+      if (paneIdx == 0) {
+        _leftTabs.add(tab);
+        _leftTab = _leftTabs.length - 1;
+      } else {
+        _rightTabs.add(tab);
+        _rightTab = _rightTabs.length - 1;
+      }
+      _activePane = paneIdx;
+    });
+    tab.load(showHidden: _showHidden);
+  }
+
+  void _closeTab(int paneIdx, int tabIndex) {
+    final tabs = _tabsFor(paneIdx);
+    if (tabs.length <= 1) return;
+    final removed = tabs[tabIndex];
+    setState(() {
+      tabs.removeAt(tabIndex);
+      if (paneIdx == 0) {
+        if (_leftTab >= tabs.length) {
+          _leftTab = tabs.length - 1;
+        } else if (_leftTab > tabIndex) {
+          _leftTab--;
+        }
+      } else {
+        if (_rightTab >= tabs.length) {
+          _rightTab = tabs.length - 1;
+        } else if (_rightTab > tabIndex) {
+          _rightTab--;
+        }
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+  }
 
   void _reloadBoth() {
-    _left.load(showHidden: _showHidden);
-    _right.load(showHidden: _showHidden);
+    for (final tab in [..._leftTabs, ..._rightTabs]) {
+      tab.load(showHidden: _showHidden);
+    }
+  }
+
+  Future<void> _dropFiles(List<String> paths, String destDir) async {
+    final failures = <String>[];
+    var moved = 0;
+    for (final source in paths) {
+      if (p.normalize(p.dirname(source)) == p.normalize(destDir)) continue;
+      try {
+        await _fs.moveEntityUnique(source, destDir);
+        moved++;
+      } catch (error) {
+        failures.add('${p.basename(source)}: $error');
+      }
+    }
+    if (moved > 0) _reloadBoth();
+    if (failures.isNotEmpty) {
+      _showOperationMessage(
+        '${tr(context, 'operation_failed')} ($moved/${paths.length})\n'
+        '${failures.take(3).join('\n')}',
+      );
+    }
+  }
+
+  Future<void> _openTrash() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => TrashDialog(service: _trash),
+    );
+    if (changed == true) _reloadBoth();
   }
 
   Future<void> _toggleHidden() async {
@@ -240,13 +352,13 @@ class _HomePageState extends State<HomePage> {
     final label = entries.length == 1
         ? entries.first.name
         : '${entries.length} éléments';
-    final ok = await confirmDelete(context, label);
+    final ok = await confirmDelete(context, label, messageKey: 'confirm_trash_msg');
     if (!ok) return;
     final failures = <String>[];
     var deleted = 0;
     for (final e in entries) {
       try {
-        await _fs.deleteEntity(e.path);
+        await _trash.moveToTrash(e.path);
         deleted++;
       } catch (error) {
         failures.add('${e.name}: $error');
@@ -451,6 +563,48 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
+    if (!settings.showLeftPane && _activePane == 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _activePane = 1);
+      });
+    } else if (!settings.showRightPane && _activePane == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _activePane = 0);
+      });
+    }
+    if (_appliedViewMode != settings.defaultViewMode ||
+        _appliedSortBy != settings.defaultSortBy ||
+        _appliedSortAscending != settings.defaultSortAscending) {
+      final viewMode = settings.defaultViewMode;
+      final sortBy = settings.defaultSortBy;
+      final ascending = settings.defaultSortAscending;
+      _appliedViewMode = viewMode;
+      _appliedSortBy = sortBy;
+      _appliedSortAscending = ascending;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final tab in [..._leftTabs, ..._rightTabs]) {
+          tab.setViewMode(viewMode);
+          tab.applySort(sortBy, ascending);
+        }
+      });
+    }
+    if (settings.isLoaded && !_autoUpdateScheduled) {
+      _autoUpdateScheduled = true;
+      if (settings.autoUpdate) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          final version = await UpdateService.instance.runAutoUpdateIfDue();
+          if (!mounted || version == null) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '${tr(context, 'update_installed_restart')} ($version)',
+              ),
+            ),
+          );
+        });
+      }
+    }
     if (settings.isLoaded && !_firstGuideScheduled) {
       _firstGuideScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -489,12 +643,20 @@ class _HomePageState extends State<HomePage> {
             _batchRename(_active),
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             _searchFiles,
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
+            _addTab(_activePane),
+        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
+            _closeTab(_activePane, _tabIndex(_activePane)),
       },
       child: Focus(
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(
-            titleSpacing: 8,
+            titleSpacing: 12,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1),
+            ),
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -509,6 +671,11 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: tr(context, 'swap_panes'),
+                icon: const Icon(Icons.swap_horiz),
+                onPressed: _swapPanes,
+              ),
               IconButton(
                 tooltip: tr(context, 'quick_search'),
                 icon: const Icon(Icons.search),
@@ -538,6 +705,11 @@ class _HomePageState extends State<HomePage> {
                         );
                         if (saved == true) _reloadBoth();
                       },
+              ),
+              IconButton(
+                tooltip: tr(context, 'trash'),
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _openTrash,
               ),
               IconButton(
                 tooltip: settings.showHidden
@@ -579,61 +751,98 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          body: Row(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(
-                        child: FilePane(
-                          controller: _left,
-                          active: _activePane == 0,
-                          locale: settings.locale,
-                          onActivate: () => setState(() => _activePane = 0),
-                          onOpen: (e) => _open(e, _left),
-                          onAction: (a, e) => _onAction(0, a, e),
-                          onNewFolder: () => _newFolder(_left),
-                          onQuickFolder: (folder) =>
-                              _goQuickFolder(_left, folder),
-                        ),
-                      ),
-                      if (settings.showLeftPreview)
-                        PreviewPanel(
-                          controller: _left,
-                          width: constraints.maxWidth < 640 ? 180 : 240,
-                        ),
-                    ],
-                  ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final previewWidth =
+                  constraints.maxWidth < 1100 ? 190.0 : 240.0;
+              final leftFiles = Expanded(
+                child: FilePane(
+                  controller: _left,
+                  active: _activePane == 0,
+                  locale: settings.locale,
+                  onActivate: () => setState(() => _activePane = 0),
+                  onOpen: (e) => _open(e, _left),
+                  onAction: (a, e) => _onAction(0, a, e),
+                  onNewFolder: () => _newFolder(_left),
+                  onQuickFolder: (folder) => _goQuickFolder(_left, folder),
+                  tabs: _leftTabs,
+                  activeTab: _leftTab,
+                  onTabSelected: (i) => _selectTab(0, i),
+                  onAddTab: () => _addTab(0),
+                  onCloseTab: (i) => _closeTab(0, i),
+                  favorites: settings.favoritePaths,
+                  isFavorite: settings.isFavorite(_left.currentPath),
+                  onToggleFavorite: () =>
+                      settings.toggleFavorite(_left.currentPath),
+                  onFavoriteSelected: (path) => _left.cd(path),
+                  onDropFiles: _dropFiles,
                 ),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(
-                        child: FilePane(
-                          controller: _right,
-                          active: _activePane == 1,
-                          locale: settings.locale,
-                          onActivate: () => setState(() => _activePane = 1),
-                          onOpen: (e) => _open(e, _right),
-                          onAction: (a, e) => _onAction(1, a, e),
-                          onNewFolder: () => _newFolder(_right),
-                          onQuickFolder: (folder) =>
-                              _goQuickFolder(_right, folder),
-                        ),
-                      ),
-                      if (settings.showRightPreview)
-                        PreviewPanel(
-                          controller: _right,
-                          width: constraints.maxWidth < 640 ? 180 : 240,
-                        ),
-                    ],
-                  ),
+              );
+              final rightFiles = Expanded(
+                child: FilePane(
+                  controller: _right,
+                  active: _activePane == 1,
+                  locale: settings.locale,
+                  onActivate: () => setState(() => _activePane = 1),
+                  onOpen: (e) => _open(e, _right),
+                  onAction: (a, e) => _onAction(1, a, e),
+                  onNewFolder: () => _newFolder(_right),
+                  onQuickFolder: (folder) => _goQuickFolder(_right, folder),
+                  tabs: _rightTabs,
+                  activeTab: _rightTab,
+                  onTabSelected: (i) => _selectTab(1, i),
+                  onAddTab: () => _addTab(1),
+                  onCloseTab: (i) => _closeTab(1, i),
+                  favorites: settings.favoritePaths,
+                  isFavorite: settings.isFavorite(_right.currentPath),
+                  onToggleFavorite: () =>
+                      settings.toggleFavorite(_right.currentPath),
+                  onFavoriteSelected: (path) => _right.cd(path),
+                  onDropFiles: _dropFiles,
                 ),
-              ),
-            ],
+              );
+              if (settings.previewLayout == PreviewLayout.shared) {
+                return Row(
+                  children: [
+                    if (settings.showLeftPane) leftFiles,
+                    PreviewPanel(
+                      key: const ValueKey('shared-preview'),
+                      controller: _active,
+                      width: previewWidth,
+                    ),
+                    if (settings.showRightPane) rightFiles,
+                  ],
+                );
+              }
+              final leftPreview = PreviewPanel(
+                key: const ValueKey('left-preview'),
+                controller: _left,
+                width: previewWidth,
+              );
+              final rightPreview = PreviewPanel(
+                key: const ValueKey('right-preview'),
+                controller: _right,
+                width: previewWidth,
+              );
+              return Row(
+                children: [
+                  if (settings.showLeftPane) ...[
+                    if (settings.leftPreviewPosition == PreviewPosition.left)
+                      leftPreview,
+                    leftFiles,
+                    if (settings.leftPreviewPosition == PreviewPosition.right)
+                      leftPreview,
+                  ],
+                  if (settings.showRightPane) ...[
+                    if (settings.rightPreviewPosition == PreviewPosition.left)
+                      rightPreview,
+                    rightFiles,
+                    if (settings.rightPreviewPosition == PreviewPosition.right)
+                      rightPreview,
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),

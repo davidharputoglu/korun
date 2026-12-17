@@ -99,6 +99,13 @@ class PaneController extends ChangeNotifier {
     await load();
   }
 
+  Future<void> applySort(SortBy s, bool ascending) async {
+    if (_sortBy == s && _ascending == ascending) return;
+    _sortBy = s;
+    _ascending = ascending;
+    await load();
+  }
+
   Future<void> setSort(SortBy s) async {
     if (_sortBy == s) {
       _ascending = !_ascending;

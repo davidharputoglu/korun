@@ -2,7 +2,15 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/files/data/services/file_system_service.dart';
+
 enum AppThemeMode { light, dark, oledBlack }
+
+/// Two previews (one per pane) or one preview shared by both panes.
+enum PreviewLayout { separate, shared }
+
+/// Position of a pane preview relative to its file pane.
+enum PreviewPosition { left, right, hidden }
 
 class CustomTheme {
   const CustomTheme({required this.id, required this.name, required this.mode, required this.colorValue});
@@ -33,9 +41,17 @@ class SettingsController extends ChangeNotifier {
   List<CustomTheme> _customThemes = [];
   Locale _locale = const Locale('fr');
   bool _showHidden = false;
-  bool _showLeftPreview = true;
-  bool _showRightPreview = true;
+  PreviewLayout _previewLayout = PreviewLayout.separate;
+  PreviewPosition _leftPreviewPosition = PreviewPosition.right;
+  PreviewPosition _rightPreviewPosition = PreviewPosition.left;
+  bool _showLeftPane = true;
+  bool _showRightPane = true;
+  ViewMode _defaultViewMode = ViewMode.list;
+  SortBy _defaultSortBy = SortBy.name;
+  bool _defaultSortAscending = true;
   bool _otkenEnabled = true;
+  bool _autoUpdate = true;
+  List<String> _favoritePaths = [];
   bool _showFirstUseGuide = true;
   bool _isLoaded = false;
 
@@ -45,9 +61,18 @@ class SettingsController extends ChangeNotifier {
   List<CustomTheme> get customThemes => List.unmodifiable(_customThemes);
   Locale get locale => _locale;
   bool get showHidden => _showHidden;
-  bool get showLeftPreview => _showLeftPreview;
-  bool get showRightPreview => _showRightPreview;
+  PreviewLayout get previewLayout => _previewLayout;
+  PreviewPosition get leftPreviewPosition => _leftPreviewPosition;
+  PreviewPosition get rightPreviewPosition => _rightPreviewPosition;
+  bool get showLeftPane => _showLeftPane;
+  bool get showRightPane => _showRightPane;
+  ViewMode get defaultViewMode => _defaultViewMode;
+  SortBy get defaultSortBy => _defaultSortBy;
+  bool get defaultSortAscending => _defaultSortAscending;
   bool get otkenEnabled => _otkenEnabled;
+  bool get autoUpdate => _autoUpdate;
+  List<String> get favoritePaths => List.unmodifiable(_favoritePaths);
+  bool isFavorite(String path) => _favoritePaths.contains(path);
   bool get showFirstUseGuide => _showFirstUseGuide;
   bool get isLoaded => _isLoaded;
 
@@ -61,9 +86,43 @@ class SettingsController extends ChangeNotifier {
     _locale = Locale(p.getString('locale') ?? 'fr');
     _showHidden = p.getBool('showHidden') ?? false;
     final showPreviews = p.getBool('showPreviews') ?? true;
-    _showLeftPreview = p.getBool('showLeftPreview') ?? showPreviews;
-    _showRightPreview = p.getBool('showRightPreview') ?? showPreviews;
+    final legacyLeftPreview = p.getBool('showLeftPreview') ?? showPreviews;
+    final legacyRightPreview = p.getBool('showRightPreview') ?? showPreviews;
+    _previewLayout = PreviewLayout.values.firstWhere(
+      (value) => value.name == p.getString('previewLayout'),
+      orElse: () => PreviewLayout.separate,
+    );
+    PreviewPosition parsePreviewPosition(
+      String? name,
+      PreviewPosition fallback,
+    ) =>
+        PreviewPosition.values.firstWhere(
+          (value) => value.name == name,
+          orElse: () => fallback,
+        );
+    _leftPreviewPosition = parsePreviewPosition(
+      p.getString('leftPreviewPosition'),
+      legacyLeftPreview ? PreviewPosition.right : PreviewPosition.hidden,
+    );
+    _rightPreviewPosition = parsePreviewPosition(
+      p.getString('rightPreviewPosition'),
+      legacyRightPreview ? PreviewPosition.left : PreviewPosition.hidden,
+    );
+    _showLeftPane = p.getBool('showLeftPane') ?? true;
+    _showRightPane = p.getBool('showRightPane') ?? true;
+    if (!_showLeftPane && !_showRightPane) _showLeftPane = true;
+    _defaultViewMode = ViewMode.values.firstWhere(
+      (value) => value.name == p.getString('defaultViewMode'),
+      orElse: () => ViewMode.list,
+    );
+    _defaultSortBy = SortBy.values.firstWhere(
+      (value) => value.name == p.getString('defaultSortBy'),
+      orElse: () => SortBy.name,
+    );
+    _defaultSortAscending = p.getBool('defaultSortAscending') ?? true;
     _otkenEnabled = p.getBool('otkenEnabled') ?? true;
+    _autoUpdate = p.getBool('autoUpdate') ?? true;
+    _favoritePaths = List<String>.from(p.getStringList('favoritePaths') ?? const []);
     _showFirstUseGuide = p.getBool('showFirstUseGuide') ?? true;
     _isLoaded = true;
     notifyListeners();
@@ -91,19 +150,45 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setLocale(Locale l) async { _locale = l; notifyListeners(); await _persist(); }
   Future<void> toggleHidden() async { _showHidden = !_showHidden; notifyListeners(); await _persist(); }
-  Future<void> setShowPreviews(bool value) async {
-    _showLeftPreview = value;
-    _showRightPreview = value;
+  Future<void> setPreviewLayout(PreviewLayout value) async {
+    _previewLayout = value;
     notifyListeners();
     await _persist();
   }
-  Future<void> setShowLeftPreview(bool value) async {
-    _showLeftPreview = value;
+  Future<void> setLeftPreviewPosition(PreviewPosition value) async {
+    _leftPreviewPosition = value;
     notifyListeners();
     await _persist();
   }
-  Future<void> setShowRightPreview(bool value) async {
-    _showRightPreview = value;
+  Future<void> setRightPreviewPosition(PreviewPosition value) async {
+    _rightPreviewPosition = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setShowLeftPane(bool value) async {
+    if (!value && !_showRightPane) return;
+    _showLeftPane = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setShowRightPane(bool value) async {
+    if (!value && !_showLeftPane) return;
+    _showRightPane = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setDefaultViewMode(ViewMode value) async {
+    _defaultViewMode = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setDefaultSortBy(SortBy value) async {
+    _defaultSortBy = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> setDefaultSortAscending(bool value) async {
+    _defaultSortAscending = value;
     notifyListeners();
     await _persist();
   }
@@ -111,6 +196,29 @@ class SettingsController extends ChangeNotifier {
     _otkenEnabled = value;
     notifyListeners();
     await _persist();
+  }
+  Future<void> setAutoUpdate(bool value) async {
+    _autoUpdate = value;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> addFavorite(String path) async {
+    if (_favoritePaths.contains(path)) return;
+    _favoritePaths.add(path);
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> removeFavorite(String path) async {
+    if (!_favoritePaths.remove(path)) return;
+    notifyListeners();
+    await _persist();
+  }
+  Future<void> toggleFavorite(String path) async {
+    if (_favoritePaths.contains(path)) {
+      await removeFavorite(path);
+    } else {
+      await addFavorite(path);
+    }
   }
   Future<void> setShowFirstUseGuide(bool value) async {
     _showFirstUseGuide = value;
@@ -131,26 +239,172 @@ class SettingsController extends ChangeNotifier {
     await p.setStringList('theme.customs', _customThemes.map((t) => jsonEncode(t.toJson())).toList());
     await p.setString('locale', _locale.languageCode);
     await p.setBool('showHidden', _showHidden);
-    await p.setBool('showPreviews', _showLeftPreview || _showRightPreview);
-    await p.setBool('showLeftPreview', _showLeftPreview);
-    await p.setBool('showRightPreview', _showRightPreview);
+    await p.setString('previewLayout', _previewLayout.name);
+    await p.setString('leftPreviewPosition', _leftPreviewPosition.name);
+    await p.setString('rightPreviewPosition', _rightPreviewPosition.name);
+    final showLeft = _previewLayout == PreviewLayout.shared ||
+        _leftPreviewPosition != PreviewPosition.hidden;
+    final showRight = _previewLayout == PreviewLayout.shared ||
+        _rightPreviewPosition != PreviewPosition.hidden;
+    await p.setBool('showPreviews', showLeft || showRight);
+    await p.setBool('showLeftPreview', showLeft);
+    await p.setBool('showRightPreview', showRight);
+    await p.setBool('showLeftPane', _showLeftPane);
+    await p.setBool('showRightPane', _showRightPane);
+    await p.setString('defaultViewMode', _defaultViewMode.name);
+    await p.setString('defaultSortBy', _defaultSortBy.name);
+    await p.setBool('defaultSortAscending', _defaultSortAscending);
     await p.setBool('otkenEnabled', _otkenEnabled);
+    await p.setBool('autoUpdate', _autoUpdate);
+    await p.setStringList('favoritePaths', _favoritePaths);
     await p.setBool('showFirstUseGuide', _showFirstUseGuide);
   }
 
   ThemeData buildTheme() {
+    final brightness =
+        _mode == AppThemeMode.light ? Brightness.light : Brightness.dark;
+    var scheme = ColorScheme.fromSeed(seedColor: _accent, brightness: brightness);
+    if (_mode == AppThemeMode.oledBlack) {
+      scheme = scheme.copyWith(
+        surface: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: const Color(0xFF0B0B0B),
+        surfaceContainer: const Color(0xFF121212),
+        surfaceContainerHigh: const Color(0xFF181818),
+        surfaceContainerHighest: const Color(0xFF222222),
+        onSurface: const Color(0xFFE8E8E8),
+        onSurfaceVariant: const Color(0xFFB4B4B4),
+        outline: const Color(0xFF6B6B6B),
+        outlineVariant: const Color(0xFF2E2E2E),
+      );
+    } else if (_mode == AppThemeMode.light) {
+      scheme = scheme.copyWith(
+        surface: const Color(0xFFF7F8FA),
+        surfaceContainerLowest: const Color(0xFFFFFFFF),
+        surfaceContainerLow: const Color(0xFFF1F3F6),
+        surfaceContainer: const Color(0xFFEBEEF2),
+        surfaceContainerHigh: const Color(0xFFE5E9EE),
+        surfaceContainerHighest: const Color(0xFFDDE2E8),
+        outlineVariant: const Color(0xFFD5DBE3),
+      );
+    } else {
+      scheme = scheme.copyWith(
+        surface: const Color(0xFF121417),
+        surfaceContainerLowest: const Color(0xFF0D0F11),
+        surfaceContainerLow: const Color(0xFF16191D),
+        surfaceContainer: const Color(0xFF1B1F24),
+        surfaceContainerHigh: const Color(0xFF22272D),
+        surfaceContainerHighest: const Color(0xFF2A3038),
+        outlineVariant: const Color(0xFF343B44),
+      );
+    }
     final base = ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: _accent,
-        brightness: _mode == AppThemeMode.light ? Brightness.light : Brightness.dark,
-      ),
+      colorScheme: scheme,
+      scaffoldBackgroundColor: scheme.surface,
+      canvasColor: scheme.surface,
     );
-    if (_mode != AppThemeMode.oledBlack) return base;
     return base.copyWith(
-      scaffoldBackgroundColor: Colors.black, canvasColor: Colors.black,
-      cardColor: const Color(0xFF121212),
-      appBarTheme: const AppBarTheme(backgroundColor: Colors.black, elevation: 0),
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: scheme.surfaceContainerLow,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant.withOpacity(0.7)),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant.withOpacity(0.7),
+        thickness: 1,
+        space: 1,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titleTextStyle: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+        contentTextStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surfaceContainerHighest.withOpacity(0.45),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        labelStyle: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        hintStyle: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: scheme.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: scheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: TextStyle(fontSize: 12.5, color: scheme.onSurface),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(fontSize: 12, color: scheme.onInverseSurface),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      tooltipTheme: TooltipThemeData(
+        waitDuration: const Duration(milliseconds: 400),
+        decoration: BoxDecoration(
+          color: scheme.inverseSurface,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        textStyle: TextStyle(fontSize: 11, color: scheme.onInverseSurface),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.all(6),
+        radius: const Radius.circular(3),
+        thumbColor: WidgetStateProperty.all(
+          scheme.onSurfaceVariant.withOpacity(0.35),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: scheme.onSurfaceVariant,
+        textColor: scheme.onSurface,
+      ),
     );
   }
 }

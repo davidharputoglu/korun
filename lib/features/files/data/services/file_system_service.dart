@@ -105,25 +105,20 @@ class FileSystemService {
     SortBy sortBy = SortBy.name,
     bool ascending = true,
   }) async {
-    final entities = await Directory(dir).list(followLinks: false).toList();
-    final stats = await Future.wait(entities.map((e) async {
-      try {
-        return await e.stat();
-      } catch (_) {
-        return null;
-      }
-    }));
     final entries = <FileEntry>[];
-    for (var i = 0; i < entities.length; i++) {
-      final st = stats[i];
-      if (st == null) continue;
-      final entry = FileEntry(
-        path: entities[i].path,
-        stat: st,
-        isDir: entities[i] is Directory,
-      );
-      if (!showHidden && entry.isHidden) continue;
-      entries.add(entry);
+    await for (final entity in Directory(dir).list(followLinks: false)) {
+      if (!showHidden && p.basename(entity.path).startsWith('.')) continue;
+      try {
+        entries.add(
+          FileEntry(
+            path: entity.path,
+            stat: entity.statSync(),
+            isDir: entity is Directory,
+          ),
+        );
+      } catch (_) {
+        // Ignore entries that disappear while the folder is being listed.
+      }
     }
     entries.sort((a, b) {
       if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
