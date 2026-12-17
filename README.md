@@ -147,7 +147,7 @@ it in `/opt/korun`. Set `KORUN_INSTALL_METHOD=deb|rpm|appimage|source` to skip t
 menu. To install a specific version:
 
 ```sh
-KORUN_VERSION=0.6.10 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Signed APT and DNF repositories
@@ -396,7 +396,7 @@ l’installe dans `/opt/korun`. Définissez
 installer une version précise :
 
 ```sh
-KORUN_VERSION=0.6.10 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### Dépôts APT et DNF signés
@@ -642,7 +642,7 @@ ile Körün’u derler ve `/opt/korun` içine kurar. Menüyü atlamak için
 sürüm için:
 
 ```sh
-KORUN_VERSION=0.6.10 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
+KORUN_VERSION=0.7.0 curl -L https://raw.githubusercontent.com/davidharputoglu/korun/main/install.sh | bash
 ```
 
 #### İmzalı APT ve DNF depoları

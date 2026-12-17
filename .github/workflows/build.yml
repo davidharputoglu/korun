@@ -150,10 +150,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Add install script to release
+        run: cp install.sh artifacts/install.sh
 
       - name: List artifacts
         run: ls -la artifacts
@@ -169,6 +174,7 @@ jobs:
             Release **Körün v${{ needs.version.outputs.version }}**
             - Linux x64: AppImage, Debian package (.deb), RPM package (.rpm), portable archive (.tar.gz)
             - Windows x64: installer (.exe) and portable archive (.zip)
+            - Linux installer script (install.sh) and SHA256SUMS
             - Optional Linux preview dependencies: ffmpeg for video/audio thumbnails and LibreOffice for Office documents.
           files: artifacts/*
           draft: false
