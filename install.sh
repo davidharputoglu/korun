@@ -265,7 +265,7 @@ EOF
 install_apt_repo() {
   say "$(t "Ajout du dépôt Korün signé pour APT…" "Adding the signed Körün APT repository…" "İmzalı Körün APT deposu ekleniyor…")"
   $SUDO install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL "${PAGES_URL}/korun.gpg" | $SUDO tee /etc/apt/keyrings/korun.gpg >/dev/null
+  curl -fsSL "${PAGES_URL}/korun-apt.gpg" | $SUDO tee /etc/apt/keyrings/korun.gpg >/dev/null
   echo "deb [signed-by=/etc/apt/keyrings/korun.gpg] ${PAGES_URL}/debian stable main" |
     $SUDO tee /etc/apt/sources.list.d/korun.list >/dev/null
   $SUDO apt-get update || true
@@ -273,7 +273,7 @@ install_apt_repo() {
 }
 
 install_deb() {
-  if repo_ready "${PAGES_URL}/debian/InRelease" && repo_ready "${PAGES_URL}/korun.gpg"; then
+  if repo_ready "${PAGES_URL}/debian/InRelease" && repo_ready "${PAGES_URL}/korun-apt.gpg"; then
     install_apt_repo
     say "$(t "Körün installé depuis le dépôt. Mises à jour : sudo apt update && sudo apt upgrade korun" "Körün installed from the repository. Updates: sudo apt update && sudo apt upgrade korun" "Körün depodan kuruldu. Güncellemeler: sudo apt update && sudo apt upgrade korun")"
   else

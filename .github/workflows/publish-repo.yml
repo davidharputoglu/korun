@@ -119,6 +119,7 @@ jobs:
       - name: Export public key
         run: |
           gpg --batch --armor --export "${KEY_ID}" > public/korun.gpg
+          gpg --batch --export "${KEY_ID}" > public/korun-apt.gpg
           head -n 1 public/korun.gpg
 
       - name: Attach Arch package to release
